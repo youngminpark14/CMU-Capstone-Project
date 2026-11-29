@@ -26,7 +26,9 @@ Most episodes end early with no trade. Four Claude model roles (Monitor, Researc
 Critic) only read and judge: each takes one record and returns one, has no tools, and never sees
 the live price of the market it forecasts. Code does every retrieval, check and order.
 
-## Project structure
+## Setup
+
+Python 3.12 and [uv](https://docs.astral.sh/uv/).
 
 ```bash
 git clone https://github.com/youngminpark14/CMU-Capstone-Project.git
