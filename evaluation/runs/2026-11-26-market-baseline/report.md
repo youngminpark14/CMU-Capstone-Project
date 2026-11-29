@@ -149,8 +149,6 @@ Full pipeline: not run.
 
 ## Simulated trading after fees
 
-![Equity curve](figures/equity_curve.png)
-
 The trading simulation runs the full pipeline on every news trigger. It did not run in this run (the pipeline was not requested), so there is no trading and no P&L to report.
 
 ## Routing tiers
