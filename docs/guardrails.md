@@ -293,7 +293,9 @@ many liquid market sides at the trading pass's news triggers had no contracts in
 would meet (86 of 204, 42%, at any price; 131, 64%, at or below the as-of ask an order's limit is
 set to), and the market's own prices for the June 2026 CPI release have a calibration error of 0.140
 over its 63 scored rows, so a pipeline no better calibrated would trip the calibration stop about
-two weeks after that release closed. No backtest with a model has run, so both are expectations.
+two weeks after that release closed. In the two published paid runs the calibration stop did trip,
+in both passes, but on Fed decisions and in October; the fill-failure stop never applied, because
+neither trading pass reached the ten orders it needs (7 and 9) ([results](evaluation.md#results)).
 
 ## Stages and the autonomy ladder
 

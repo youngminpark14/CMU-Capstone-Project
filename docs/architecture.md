@@ -244,8 +244,11 @@ September statement.
 `pmfa data build`; [test_recency_example.py](../tests/knowledge/test_recency_example.py) recomputes
 it from a fixture of the nine passages. One query on one date with one embedder illustrates the
 mechanism and does not measure its value. The measurement is the ranking ablation in
-[evaluation.md](evaluation.md#systems-compared) (`single_pass` against `single_pass_similarity`),
-which has not been run with a model.
+[evaluation.md](evaluation.md#systems-compared) (`single_pass` against `single_pass_similarity`). In
+the two published paid runs it pointed both ways: under the earlier model assignments recency- and
+origin-aware ranking scored 0.0519 against similarity's 0.0578, and under the current ones 0.0671
+against 0.0597, each inside overlapping intervals ([results](evaluation.md#results)). On 7 events
+it shows no difference.
 
 ## The scenario tree search
 

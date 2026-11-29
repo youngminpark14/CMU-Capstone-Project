@@ -4,7 +4,7 @@ The Monitor is offered one candidate per series, its next event to close, and ma
 
 ## Context
 
-The first paid backtest ran 56 news triggers through the pipeline and 54 ended `no_match`, so the trading simulation placed one order. Sixteen triggers came after the last stored event had closed. Of the 40 that reached the Monitor, it matched 2. Two things caused that.
+The second paid backtest, the first with a trading pass, ran 56 news triggers through the pipeline and 54 ended `no_match`, so the trading simulation placed one order. Sixteen triggers came after the last stored event had closed. Of the 40 that reached the Monitor, it matched 2. Two things caused that.
 
 The Monitor was told to match when the trigger "bears on exactly one" candidate, reading the rules "literally" and never guessing. It read that as: the document must state the figure or decision the event resolves on. Minutes, outlook speeches, jobs reports and the previous month's inflation release never do, and the release that does state the figure is published a minute after its event closes. The project's own sample episodes assume the opposite: hawkish minutes trigger a forecast of the next rate decision.
 
@@ -16,8 +16,8 @@ The events search orders open events by their place in their series, the next to
 
 ## Consequences
 
-A document is forecast against the event it is most timely for, and a series cannot crowd another out of the candidates. More news triggers reach the forecast step, so the trading simulation costs more and says more. The specification's "top five candidate events" is now at most five, one per series. The change was made after the first paid run showed the matching step refusing almost everything; no trading result of a matched episode had been seen, and the scoring pass does not use the match step. The evaluation page gives the numbers before and after.
+A document is forecast against the event it is most timely for, and a series cannot crowd another out of the candidates. More news triggers reach the forecast step, so the trading simulation costs more and says more. The specification's "top five candidate events" is now at most five, one per series. The change was made after that run showed the matching step refusing almost everything. The only trading result seen by then was its one order, which filled; the scoring pass does not use the match step. The evaluation page gives the numbers before and after.
 
 ## Origin
 
-Build, November 2026. The first paid backtest (2026-11-28) showed the matching step refusing almost every document. Checkpoint 3.1's markets collection took the top five by cosine similarity and had the judge confirm the match; the specification's pipeline step 2 ("Match") kept the top five. Here the five are one per series.
+Build, November 2026. The second paid backtest (2026-11-28), the first with a trading pass, showed the matching step refusing almost every document. Checkpoint 3.1's markets collection took the top five by cosine similarity and had the judge confirm the match; the specification's pipeline step 2 ("Match") kept the top five. Here the five are one per series.

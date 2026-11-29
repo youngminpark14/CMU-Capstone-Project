@@ -2,9 +2,10 @@
 
 The evaluation asks one question: does the agent forecast these markets better than the market price
 does, and does the architecture (retrieval, the scenario tree search, separate roles) add anything
-over a single prompt? This page describes how the backtest answers it, what has been measured so
-far, and how to run the rest. Terms are defined in the [glossary](glossary.md); the pipeline is
-drawn in [architecture.md](architecture.md); scoring decisions are recorded in
+over a single prompt? This page describes how the backtest answers it, what the runs made so far
+measured, and how to repeat them. In short: no system forecast better than the market's price.
+Terms are defined in the [glossary](glossary.md); the pipeline is drawn in
+[architecture.md](architecture.md); scoring decisions are recorded in
 [decision 0030](decisions/0030-scoring-choices.md) and the data and fill choices in
 [decision 0028](decisions/0028-backtest-data-and-fills.md).
 
@@ -15,18 +16,18 @@ The code is in [src/pmfa/evaluation/](../src/pmfa/evaluation/) and the backtest 
 
 | Area | State |
 | --- | --- |
-| Pipeline and tests | Built end to end. The offline suite of more than 1,400 tests runs with no keys and no network in about two and a half minutes on one machine. Four tests are skipped by default: the three [opt-in smoke tests](#opt-in-smoke-tests), and a test that needs a locally cached embedding model. |
+| Pipeline and tests | Built end to end. The offline suite of more than 1,500 tests runs with no keys and no network in about two and a half minutes on one machine. Four tests are skipped by default: the three [opt-in smoke tests](#opt-in-smoke-tests), and a test that needs a locally cached embedding model. |
 | Episode scenarios | All sixteen scenarios from the specification pass in [tests/episodes/test_scenarios.py](../tests/episodes/test_scenarios.py). |
 | Offline replay | Five sample episodes replay with one command and match their committed outputs. |
-| Real data | The exchange snapshot (7 settled events, 104 markets) and the evidence corpus (45 Federal Reserve and 10 BLS documents) were built from the live public sources on 2026-11-25. The counts are in the published [manifest](../evaluation/runs/2026-11-26-market-baseline/manifest.json). The whole backtest has been rehearsed on this data with fixed-rule role answers in place of a model ([scripts/rehearse_backtest.py](../scripts/rehearse_backtest.py)), which checks the data and the pipeline around the models but not the model side (the gateway, the cache, the dollar caps): its forecasts mean nothing. |
-| Measured | Of forecasting, only the market's own: its Brier score and calibration error (see [Results](#results)). They are the baseline every later run is compared with. The other measured figures here, such as fill coverage, price staleness and build time, describe the data and the harness, not forecasting. |
-| Not yet done | **No backtest or other evaluation with a model has been run yet.** The published run is the market's alone, made when no Anthropic API key was available. The agent's forecasts have therefore not been measured. |
+| Real data | The exchange snapshot (7 settled events, 104 markets) and the evidence corpus (45 Federal Reserve and 10 BLS documents) were built from the live public sources on 2026-11-25. The counts are in the published [manifest](../evaluation/runs/2026-11-26-market-baseline/manifest.json). The whole backtest has been rehearsed on this data with fixed-rule role answers in place of a model ([scripts/rehearse_backtest.py](../scripts/rehearse_backtest.py)), which checks the data and the pipeline around the models but not the model side (the gateway, the cache, the dollar caps): its forecasts mean nothing. The paid backtests read a rebuild of 2026-11-27 with the same snapshot content digest and 56 documents (46 Federal Reserve, 10 BLS): one more Federal Reserve speech. |
+| Measured | Four paid backtests and a one-point pilot (2026-11-27 and 2026-11-28) scored the market, three one-call baselines and the full pipeline, and ran the pipeline's trading simulation. No system forecast better than the market's price, and the full pipeline scored worse than the market (see [Results](#results)). The market's own score is published in full as the baseline. The other measured figures here, such as fill coverage, price staleness and build time, describe the data and the harness, not forecasting. |
+| Still not done | No evaluation on a sample large enough to separate skill from luck: the runs cover 7 settled events. No evaluation with evidence beyond the Federal Reserve and the BLS. No order on Kalshi's demo exchange. |
 | Sample episodes | Hand-made fixtures: the inputs are real, but every model record is fixed text written in advance with an AI coding assistant, not the output of the pipeline's roles. They show the pipeline working, not forecasting skill, and each one says so. |
-| Shadow mode | Exercised for plumbing only, against recorded worlds in [tests/live/](../tests/live/). |
+| Shadow mode | Exercised against recorded worlds in [tests/live/](../tests/live/). Three live runs of `pmfa ask KXBTCD` on 2026-11-28 ([decision 0047](decisions/0047-ask-one-market.md)) are the only shadow-mode episodes run with a live model: one episode each on Kalshi's hourly Bitcoin market, paper fills only, 4 model calls and 38 to 48 seconds each, $0.0871 for the three. They ended `rejected_by_human` (a proposal rejected in advance), `stale_price` (approved, but the offer at the limit was gone) and `no_edge`, and placed no paper order. They are a demonstration, not an evaluation. |
 | Demo executor | Built from Kalshi's documentation and tested against recorded and constructed responses. A read-only check against a live Kalshi demo account passed on 2026-11-27: signed requests, the balance and market data. No order has been placed on the demo exchange yet, and the exchange-side protections have not been exercised ([guardrails](guardrails.md#what-is-not-guaranteed)). |
 | Fees | The fee formula and rounding are tested on hand-computed cases and one worked example from Kalshi's fee-rounding documentation. The fee schedule PDF's own worked examples are not in the tests: the PDF sits behind a browser check. |
 
-Beating the market price is the hypothesis the evaluation tests, not a result of this project.
+Beating the market price was the hypothesis the evaluation tested. On this sample no system did.
 
 ### Opt-in smoke tests
 
@@ -71,8 +72,10 @@ uv run pmfa data build
 This step reads public Kalshi market data and Federal Reserve and BLS pages and needs no key.
 `pmfa data status` prints both manifests. The build on 2026-11-25 produced 7 events, 104 markets,
 753,670 one-minute and 87,171 hourly candles, and 55 documents (45 from federalreserve.gov, 10 from
-bls.gov). The snapshot build is resumable: a range already stored is skipped, so a second run
-continues where the first stopped.
+bls.gov). The paid backtests read a rebuild made on 2026-11-27: its snapshot has the same content
+digest, and its corpus holds 56 documents (46 from federalreserve.gov, 10 from bls.gov), one more
+Federal Reserve speech. The snapshot build is resumable: a range already stored is skipped, so a
+second run continues where the first stopped.
 
 A snapshot has two hashes. Its content digest (`content_sha256` in
 [store.py](../src/pmfa/world/snapshot/store.py)) is a SHA-256 over its data rows alone: series,
@@ -82,7 +85,7 @@ bytes. It differs on every rebuild, because the file also holds the build manife
 layout depends on the build. `pmfa data build` prints the content digest (`snapshot: content SHA-256
 ...`) and records it in the snapshot manifest as `content_sha256`. A build clears the recorded
 digest before it changes any row, so a build that stops part way leaves none. So does a build made
-before the digest existed, such as the one the published run read: its snapshot manifest's
+before the digest existed, such as the one the market baseline read: its snapshot manifest's
 `content_sha256` is null. A run then computes the digest from the rows. To check that a rebuild
 holds the data a published run read, compare the digest the build prints with the run manifest's
 `snapshot_content_sha256`, which the report prints first on its Data line. The snapshot holds every
@@ -91,7 +94,7 @@ event has closed holds that event too and gives a different digest.
 
 `pmfa data build --end YYYY-MM-DD` ends the window, for the snapshot and the corpus, at the end of
 that day instead of at the build time ([cli/data.py](../src/pmfa/cli/data.py)). It takes a day, so
-it cannot end the window at a run's exact build time. For the published run it would end at
+it cannot end the window at a run's exact build time. For the market baseline it would end at
 2026-11-25 23:59:59 UTC, after the snapshot's window end (20:10:48) and well after the corpus's
 (09:12:38; `window_end` in each manifest), so a corpus rebuilt that way may hold documents published
 in those hours. The snapshot's digest would differ only if an event closed in them. A rebuild with
@@ -105,7 +108,7 @@ A from-scratch rebuild on 2026-11-25 took 1,532 seconds (about 25 minutes), 1,40
 snapshot at 2 requests per second. It reproduced every table of the snapshot (2 series, 7 events,
 104 markets, 840,841 candles, 208 coverage rows). Both snapshot files give the content digest
 `15d471e2b2b6700e7bb137355c241c65df1d67ff0cca68fd2355464682992638`, while their file hashes differ
-(`a9c3334d...` for the data the published run read, `a5155b3f...` for the rebuild).
+(`a9c3334d...` for the data the market baseline read, `a5155b3f...` for the rebuild).
 
 ### The window and the knowledge-cutoff guard
 
@@ -132,7 +135,8 @@ and the corpus:
 | Scoring points | Every settled event closing in the window, at fixed horizons of 7, 3 and 1 days before close. A point before the window start or before the event opened is skipped, with the reason recorded. | The forecast metrics. Every system forecasts every listed market of the event as of the point. When the pipeline runs, the outcome resolver writes back, before each point's forecasts, every result the snapshot exchange shows as settled at the point's as-of time: the pipeline's paper account settles those markets, its stops read them, and its Critic is given up to five of the pipeline's earlier forecasts that resolved before the as-of time (counted in whole seconds), same category first. The market and the one-call baselines read no outcome. The pipeline's episodes size, gate and fill on one paper account, and its orders are not reported as trades. |
 | Trading triggers | Every corpus document published in the window, in time order, as a new-document trigger at its publish time. | The trading simulation. The full pipeline runs on one continuous simulated clock, so holdings, the ledger and the bankroll carry forward. The outcome resolver settles what had settled before each episode starts (at its trigger's time, or later after a late start; see "Leakage controls"), and the rest at the end, once the last order's outcome has passed. |
 
-The 2026-11-25 data gives 21 scoring points (7 events at 3 horizons) and 55 trading triggers.
+The 2026-11-25 data gives 21 scoring points (7 events at 3 horizons) and 55 trading triggers; the
+rebuild of 2026-11-27 that the paid runs read gives 21 and 56.
 
 ### Systems compared
 
@@ -316,16 +320,17 @@ A backtest applies the same stops as the live modes
 ([execution/halt.py](../src/pmfa/execution/halt.py)), and both passes start with an equity point at
 the window's start, the bankroll the stops measure from. When the pipeline runs, both passes settle
 outcomes as the clock passes them (the scoring pass before each scoring point, the trading pass
-before each episode), so the stops read settled results in both. Two of the stops are likely to
-trip early: the fill-failure stop in the trading pass, and the calibration stop in either pass.
+before each episode), so the stops read settled results in both. Two of the stops were expected to
+trip early: the fill-failure stop in the trading pass, and the calibration stop in either pass. In
+the paid runs the calibration stop did and the fill-failure stop did not.
 
 The fill-failure stop trips when more than `oversight.fill_failure_halt_fraction` (0.10) of the last
 `oversight.fill_failure_window` (10) orders did not fill, that is two or more in ten, once ten
 orders exist. With 42% of the liquid sides above having no contracts at any price in the candle an
 order would meet, and 64% none at or below the as-of ask, the trading simulation is likely to halt
-itself on fill failures early. No backtest with model forecasts has been run yet (the fixed-rule
-answers of the [rehearsal](#running-the-systems-that-need-a-model) say nothing about this), so this
-is an expectation from the data, not an observed result.
+itself on fill failures early. That was the expectation, and it was not what happened: the two
+published runs' trading passes placed 7 and 9 orders before the calibration stop halted them, so
+the fill-failure stop never had the ten orders it needs. 3 and 5 of those orders filled.
 
 The calibration stop trips for a category when the expected calibration error of the pipeline's
 resolved ledger entries is above `routing.calibration_error_max` (0.10) at each of three weekly
@@ -335,11 +340,16 @@ least `routing.calibration_min_resolved` (30) entries (`calibration` in
 so one CPI release (21 or 26 markets) forecast twice already passes 30. The window's first CPI
 release, June 2026 (`KXCPIYOY-26JUN`, closed 2026-07-14), is the one that surprised the market: the
 market's own prices on its 63 scored rows have an expected calibration error of 0.140, against
-0.0559 over all 312 rows (computed from the published `forecasts.csv` with ten equal bins, as
+0.0559 over all 312 rows (computed from the market baseline's `forecasts.csv` with ten equal bins, as
 [metrics.py](../src/pmfa/evaluation/metrics.py) does). An agent whose forecasts of that release are
 no better calibrated than the market's would trip the calibration stop about two weeks after it,
 near the end of July, in the scoring pass and in the trading pass alike, and neither would place an
-order for the rest of the window. This too is an expectation from the data, not an observed result.
+order for the rest of the window. What was observed: the calibration stop tripped in both passes of
+both published runs, but on `fed_decision`, not `cpi`, and later than expected. The scoring pass
+halted on 2026-10-25 in both runs; the trading pass on 2026-10-07 under the earlier model
+assignments and on 2026-10-02 under the current ones. The pipeline abstained on every scoring
+forecast of the June CPI release (see [Results](#results)), so that release, on which the
+expectation rested, gave the scoring pass's ledger no entries.
 
 Nobody resumes a halt in a backtest: once a stop trips, the later episodes of that pass still run,
 and every one that reaches the gate has already forecast and spent model calls, ends `halted` there
@@ -433,7 +443,7 @@ commit does not hold exactly the code that produced it.
 
 ### The market baseline (2026-11-26)
 
-The only published run is
+The market's own score is published in full as
 [evaluation/runs/2026-11-26-market-baseline/](../evaluation/runs/2026-11-26-market-baseline/report.md).
 No Anthropic API key was available, so it requested the market alone (`systems_requested` in its
 manifest) and its report lists the other systems as "not requested". It made no model call and
@@ -472,22 +482,288 @@ What these numbers mean:
   standing one-sided quote and were clamped to it, which moves the pooled Brier score by less than
   0.000001.
 
-The published run is market-only: it built no retrieval index and made no retrieval
+This run is market-only: it built no retrieval index and made no retrieval
 (`leakage_checks` in its [manifest](../evaluation/runs/2026-11-26-market-baseline/manifest.json)),
 so the canary guarded nothing in that run; there the as-of rule applied to the snapshot's price
 reads. The tests exercise the canary, for example
 [tests/evaluation/backtest/test_backtest.py](../tests/evaluation/backtest/test_backtest.py), where a
 canary in a retrieval result aborts the run.
 
-### Not yet run
+### The paid runs (2026-11-27 and 2026-11-28)
 
-`prompt_only`, `single_pass`, `single_pass_similarity` and `pipeline` have no results, and the
-trading simulation has no trades, P&L, routing tiers or pruning audit. Nothing on this page or in the
-report describes how they would do.
+No system forecast better than the market's price, in any paid run. The full pipeline scored worse
+than the market. The sample is 7 settled events, so every interval is wide and nothing here
+separates skill from luck.
+
+Five runs with model calls were made, in this order. Every one read the same frozen data (the
+rebuild of 2026-11-27: 7 settled events, 104 markets, 56 documents). Each full run scored 312
+forecasts per system (104 markets at 7, 3 and 1 days before the close) and reproduced the market's
+numbers above exactly. "New answers" were paid for; the rest came from the response cache.
+
+| Run | Date | Commit | What ran | New answers | Cost | What it was for |
+| --- | --- | --- | --- | --- | --- | --- |
+| `2026-11-27-scoring` | 2026-11-27 | f26a4be | Scoring pass only; market, `prompt_only`, `single_pass`, `pipeline`; earlier model assignments | 195 | $8.2630 | First pilot, and the first paid run. Not published. |
+| `2026-11-28-full` | 2026-11-28 | 129a77e | Both passes, all five systems; earlier model assignments | 166 | $7.5324 | Second pilot, and the first trading pass. Not published. |
+| `2026-11-28-final` | 2026-11-28 | b7ef30d | Both passes, all five systems; earlier model assignments | 438 | $12.5187 | Published as scores only, as `2026-11-28-earlier-models`. |
+| `2026-11-28-opus-pilot` | 2026-11-28 | 0898c56 | One scoring point and one trigger, all five systems; current model assignments | 3 | $0.1021 | A check of the new assignments before the full run. Not published. |
+| `2026-11-28-opus` | 2026-11-28 | 0898c56 | Both passes, all five systems; current model assignments | 476 | $13.5998 | The headline run. Published as scores only, as `2026-11-28-opus`. |
+| Total | | | | 1,278 | $42.0160 | Of the $100 budget. |
+
+Each published run was then run again from the cache under a $2 cap (`2026-11-28-final-rerun` and
+`2026-11-28-opus-rerun`), for $0.0000, to check that it repeats. Both runs were published with
+`pmfa report --publish NAME --scores-only` at commit c83cc5b. Their scores-only folders are not in
+the repository yet; they will be added under `evaluation/runs/`. Until then, every number below is
+quoted from the runs' own reports.
+
+The earlier model assignments put the first-level Critic and the three baselines on Fable 5.2 (high
+effort), the deeper Critic on Sonnet 5.5 (high), and the Generator, the Researcher, the Monitor and
+the fast path on Haiku 5.5. The current ones, set by the owner on 2026-11-28
+([decision 0046](decisions/0046-models-by-reasoning-needed.md)), put the first-level Critic and the
+baselines on Opus 5.5 (high); the deeper Critic (high), the Generator (medium) and the fast path
+(low) on Sonnet 5.5; and the Monitor (low) and the Researcher (medium) on Haiku 5.5.
+
+### The headline run: current model assignments (2026-11-28-opus)
+
+Made at commit 0898c56 under a $30 cap. It completed on its first attempt in 58 minutes (05:00:51
+to 05:59:05 UTC) and cost $13.5998 for 476 new answers; 145 more came from the cache. It made 624
+calls, with 3,859,320 input and 439,172 output tokens.
+
+**Scores.** Every interval is a 95% bootstrap over whole events. Skill is 1 − Brier ÷ the market's
+Brier on the same forecasts; above zero beats the market. Only the pipeline abstained, so it has
+two rows per horizon: on the forecasts it answered, and on all of them with each abstention scored
+as the market's price.
+
+| System | Horizon | Forecasts | Brier score (95% interval) | Market on the same forecasts | Skill (95% interval) |
+| --- | --- | --- | --- | --- | --- |
+| `market` | all | 312 | 0.0345 (0.0107 to 0.0775) | 0.0345 | 0 |
+| `market` | 7d | 104 | 0.0376 (0.0116 to 0.0799) | 0.0376 | 0 |
+| `market` | 3d | 104 | 0.0330 (0.0091 to 0.0759) | 0.0330 | 0 |
+| `market` | 1d | 104 | 0.0329 (0.0095 to 0.0760) | 0.0329 | 0 |
+| `prompt_only` | all | 312 | 0.0843 (0.0573 to 0.1280) | 0.0345 | -1.4432 (-7.9654 to 0.1228) |
+| `prompt_only` | 7d | 104 | 0.0813 (0.0585 to 0.1207) | 0.0376 | -1.1604 (-6.1915 to 0.1769) |
+| `prompt_only` | 3d | 104 | 0.0840 (0.0532 to 0.1316) | 0.0330 | -1.5485 (-10.0617 to 0.1899) |
+| `prompt_only` | 1d | 104 | 0.0876 (0.0582 to 0.1342) | 0.0329 | -1.6608 (-10.6361 to -0.0044) |
+| `single_pass` | all | 312 | 0.0671 (0.0327 to 0.1103) | 0.0345 | -0.9433 (-5.5927 to 0.0477) |
+| `single_pass` | 7d | 104 | 0.0502 (0.0251 to 0.0898) | 0.0376 | -0.3352 (-3.1895 to 0.4523) |
+| `single_pass` | 3d | 104 | 0.0859 (0.0353 to 0.1411) | 0.0330 | -1.6058 (-8.4438 to -0.3908) |
+| `single_pass` | 1d | 104 | 0.0650 (0.0335 to 0.1045) | 0.0329 | -0.9746 (-7.6308 to 0.0682) |
+| `single_pass_similarity` | all | 312 | 0.0597 (0.0378 to 0.0893) | 0.0345 | -0.7306 (-4.3714 to 0.1400) |
+| `single_pass_similarity` | 7d | 104 | 0.0589 (0.0335 to 0.0942) | 0.0376 | -0.5667 (-3.2956 to 0.3351) |
+| `single_pass_similarity` | 3d | 104 | 0.0593 (0.0381 to 0.0881) | 0.0330 | -0.7987 (-5.6530 to 0.0706) |
+| `single_pass_similarity` | 1d | 104 | 0.0609 (0.0394 to 0.0921) | 0.0329 | -0.8497 (-6.3828 to 0.0414) |
+| `pipeline`, answered | all | 249 | 0.0529 (0.0260 to 0.0977) | 0.0132 | -3.0126 (-4.7873 to -1.3141) |
+| `pipeline`, answered | 7d | 83 | 0.0574 (0.0278 to 0.1176) | 0.0170 | -2.3679 (-3.8365 to -1.2503) |
+| `pipeline`, answered | 3d | 83 | 0.0496 (0.0199 to 0.0970) | 0.0113 | -3.3888 (-7.0280 to -1.0423) |
+| `pipeline`, answered | 1d | 83 | 0.0518 (0.0266 to 0.0868) | 0.0112 | -3.6126 (-7.1292 to -1.2196) |
+| `pipeline`, abstentions as market | all | 312 | 0.0662 (0.0332 to 0.1069) | 0.0345 | -0.9189 (-4.2462 to -0.1680) |
+| `pipeline`, abstentions as market | 7d | 104 | 0.0698 (0.0336 to 0.1172) | 0.0376 | -0.8561 (-3.2717 to -0.1840) |
+| `pipeline`, abstentions as market | 3d | 104 | 0.0635 (0.0268 to 0.1075) | 0.0330 | -0.9266 (-5.4878 to -0.1402) |
+| `pipeline`, abstentions as market | 1d | 104 | 0.0653 (0.0317 to 0.1011) | 0.0329 | -0.9828 (-5.6926 to -0.1509) |
+
+Every system scored worse than the market at every horizon. With abstentions scored as the market,
+the pipeline (0.0662) is level with `single_pass` (0.0671) and ahead of `prompt_only` (0.0843), and
+`single_pass_similarity` (0.0597) is ahead of both, but every interval overlaps every other. On the
+forecasts it answered, the pipeline's skill interval lies wholly below zero: the market was nearly
+right on those forecasts (0.0132), and the pipeline was not.
+
+**Calibration.** The expected calibration error on answered forecasts: market 0.0559, `prompt_only`
+0.0814, `single_pass` 0.0421, `single_pass_similarity` 0.0612, pipeline 0.0467 (on its 249
+forecasts). A lower calibration error than the market's did not mean a better Brier score: a
+system can be right on average across a bin and still far from the outcome on each question.
+
+**Abstentions.** The three one-call systems answered every forecast. The pipeline abstained on 63,
+all of them the 63 forecasts of `KXCPIYOY-26JUN`, the window's first event: 42 `insufficient_origins`
+and 21 `no_evidence`. The corpus starts at the window's start (2026-07-01), and the event closed on
+2026-07-14, so almost no evidence about it had been published at its scoring points. It answered
+the other 249, in 83 markets of 6 events.
+
+**The scoring pass's exits.** Its 21 pipeline episodes ended `no_edge` 9 times (6 because no market
+met the liquidity floor, 3 because the edge was below the minimum), `executed` 7, `halted` 2,
+`insufficient_origins` 2 and `no_evidence` 1. None ended `error`, `low_coverage`, `rules_mismatch`
+or on a budget cap, and the gate rejected nothing. The pass halted itself on 2026-10-25 on the
+calibration stop: the `fed_decision` calibration error had been above 0.1 for two weeks (0.153 at
+the halt). Its orders are paper orders at fixed calendar points and are not reported as trades.
+
+**The trading pass.** It ran the pipeline at 56 news triggers. 16 came after the last stored event
+had closed (every document from 2026-10-28 18:00 UTC on), so there was nothing to match. Of the 40
+documents it saw, the Monitor matched 23: 6 to the Fed's July decision, 6 to September's and 8 to
+October's, and 1 each to the July, August and September CPI events. Its 40 answers came from the
+cache and are the same as in the run under the earlier assignments, whose Monitor model was the
+same. Exits: `no_match` 33, `executed` 9, `no_edge` 8, `halted` 3, `no_evidence` 2,
+`low_coverage` 1. The pipeline placed 9 orders and 5 of them filled. All 9 were approve-tier
+proposals, sent as if approved and tagged, because no person is present in a backtest, and all were
+priced from a one-minute candle. The simulation ended in a loss; the scores-only publication leaves
+out its dollar figures. It halted itself on 2026-10-02 on the calibration stop (`fed_decision` error
+above 0.1 for two weeks, 0.192 at the halt), and 3 of the 22 episodes from then on ended `halted`.
+The gate rejected nothing, and no episode started late. With 9 orders, the fill-failure stop, which
+needs ten, never applied.
+
+**News-time scores.** The trading pass's forecasts are also scored at the news time: 168 forecasts
+in 6 events, 153 answered and 15 abstained. On the answered ones the pipeline scored 0.0800 (0.0247
+to 0.1553) against the market's 0.0506 on the same forecasts, a skill of -0.5827 (-1.0059 to
+0.2609); with abstentions scored as the market, the skill is -0.5164 (-0.9097 to 0.2497).
+
+**Cost.** A scoring episode cost $0.15 on average (median $0.14, at most $0.41), with 7.5 calls on
+average (at most 17) and 47.9 model seconds (at most 125.5). A trading episode cost $0.15 on average
+(median $0.00, at most $0.59), with 7.2 calls on average (at most 23). The new answers of the pilot
+and the run together cost $13.7019:
+
+| Task | Model | New calls | Cost |
+| --- | --- | --- | --- |
+| Critic's score, first level | Opus 5.5 | 77 | $4.5135 |
+| Critic's score, deeper levels and fast path | Sonnet 5.5 | 120 (3 repaired) | $3.6973 |
+| Generator | Sonnet 5.5 | 134 | $3.2566 |
+| The three baselines | Opus 5.5 | 63 | $2.1406 |
+| Researcher's passage selection | Haiku 5.5 | 85 | $0.0940 |
+| Monitor's match and Researcher's query plan | Haiku 5.5 | 0 (all from the cache) | $0 |
+
+No answer was served by a model other than the one assigned (0 of 1,277 cached answers), and no API
+call failed.
+
+**Checks.** The canary checked 185 retrievals and 77 episodes and found nothing. The three saved
+traces replay and match. The pruning audit covers 38 resolved episodes: the mean posterior share on
+frozen scenarios was 0.114, and the most likely scenario was a frozen one in 0.079 of them. The
+rerun for nothing (`2026-11-28-opus-rerun`, 621 answers from the cache, $0.0000) reproduced every
+block of `metrics.json`, the episodes block included; its `trades.csv` was identical byte for byte,
+and its `forecasts.csv` identical apart from the run id. Only the run-level call count in the
+manifests differed (624 against 621): an answer served from the cache added one call to the run's
+total even when it had been repaired, which commit 6779abb corrected after the run.
+
+### The run under the earlier model assignments (2026-11-28-final)
+
+Made at commit b7ef30d, before the model assignments changed. It completed in 57 minutes and cost
+$12.5187 for 438 new answers; 161 more came from the cache. Its baselines' answers were the pilots',
+served from the cache.
+
+| System | Answered | Brier, all horizons (95% interval) | Skill (95% interval) | Calibration error |
+| --- | --- | --- | --- | --- |
+| `market` | 312 | 0.0345 (0.0107 to 0.0775) | 0 | 0.0559 |
+| `prompt_only` | 312 | 0.0945 (0.0607 to 0.1404) | -1.7392 (-8.9140 to -0.0883) | 0.1318 |
+| `single_pass` | 312 | 0.0519 (0.0290 to 0.0813) | -0.5026 (-3.8993 to 0.2671) | 0.0406 |
+| `single_pass_similarity` | 312 | 0.0578 (0.0345 to 0.0836) | -0.6741 (-4.1530 to 0.1436) | 0.0443 |
+| `pipeline`, answered | 249 | 0.0657 (0.0268 to 0.1272); market 0.0132 | -3.9825 (-6.4373 to -1.3779) | 0.0563 |
+| `pipeline`, abstentions as market | 312 | 0.0764 (0.0377 to 0.1244) | -1.2147 (-5.6991 to -0.2023) | |
+
+By horizon, `single_pass` scored 0.0462, 0.0505 and 0.0588 at 7, 3 and 1 days, and
+`single_pass_similarity` 0.0677, 0.0520 and 0.0536; the pipeline scored 0.0630, 0.0623 and 0.0719
+on its answered forecasts and 0.0743, 0.0736 and 0.0814 with abstentions as the market. It abstained
+on the same 63 forecasts for the same reasons. Its scoring pass ended `executed` 8, `no_edge` 8,
+`halted` 2, `insufficient_origins` 2 and `no_evidence` 1, with no `error`, and halted itself on
+2026-10-25 on the same calibration stop. In its trading pass the Monitor matched the same 23 of 40;
+the exits were `no_match` 33, `no_edge` 9, `executed` 7, `low_coverage` 3, `halted` 2 and
+`no_evidence` 2. It placed 7 orders and 3 filled (all approve tier, tagged, priced from a one-minute
+candle); the result was a loss, and the calibration stop halted trading on 2026-10-07. The gate
+rejected nothing and no episode started late. Its news-time scores: 168 forecasts in 6 events, 143
+answered, Brier 0.0872 (0.0310 to 0.1712) against the market's 0.0453, skill -0.9225 (-1.5499 to
+0.0576), and -0.6854 with abstentions as the market. A scoring episode cost $0.25 on average (at
+most $0.39), a trading episode $0.15 (at most $0.52). The Critic's first-level score on Fable 5.2
+took $9.52 of the new answers' cost (70 calls), its deeper score on Sonnet 5.5 $2.67 (95 calls, 2
+repaired), and the Generator on Haiku 5.5 $0.19 (110 calls); passage selection, matching and query
+plans took $0.13 together, and the baselines nothing new. The canary checked 192 retrievals and 77
+episodes and found nothing, its three saved traces replay and match, and no answer was served by
+another model (0 of 798 cached answers). Its pruning audit: the mean posterior share on frozen
+scenarios was 0.054, and the most likely scenario was never a frozen one. Its rerun for nothing
+(599 answers from the cache, $0.0000) matched `forecasts.csv`, `trades.csv` and every metrics block
+except four call counts in the episodes block: two episodes with a repaired answer counted one call
+fewer from the cache, which commit 0898c56 corrected before the headline run.
+
+**The two runs compared.** Under the current assignments the pipeline's Brier score fell at every
+horizon (on answered forecasts 0.0529 from 0.0657; with abstentions as the market 0.0662 from
+0.0764), and on the news-time forecasts (0.0800 from 0.0872). `prompt_only` improved (0.0843 from
+0.0945). `single_pass` got worse (0.0671 from 0.0519), mostly at the 3-day horizon, and
+`single_pass_similarity` stayed about the same (0.0597 from 0.0578). Every one of these differences
+sits inside overlapping intervals on 6 or 7 events, so none of them is a finding. The baselines
+changed model too (Fable 5.2 to Opus 5.5), so the two runs differ in every model system, not only in
+the pipeline, and neither the stronger Generator nor the Opus Critic can be credited with the
+pipeline's change. The cost was about the same: the Generator on Sonnet 5.5 ($3.26 for 134 calls,
+against $0.19 for 110 on Haiku) took back what the Critic on Opus 5.5 saved against Fable 5.2 ($4.51
+for 77 calls, against $9.52 for 70).
+
+### What the pilots exposed, and what changed before the published runs
+
+The two pilots are not published: the code changed after each of them. With abstentions scored as
+the market, the pipeline scored 0.0671 in the first (it abstained on 94 forecasts, 26 of them on an
+error) and 0.0738 in the second.
+
+The first pilot (scoring pass only) exposed three defects. One episode ended `error` because the
+Critic scored one of three scenarios, and the repair retry covered only malformed answers; the
+retry now covers an incomplete answer too (commit a8ebf42, before the third run). Saved traces
+replayed with differences in their recorded model seconds; the seconds are now counted in whole
+milliseconds (129a77e, before the second pilot). And the report said "No order was placed" for a
+run without a trading pass (b7fc3a8). The first pilot's commit came before the one that forces the
+server-side refusal fallback off in every backtest (9f0d8da); the lead's notes record the fallback
+as off in every run, and the headline run found no cached answer served by a model other than the
+one assigned.
+
+The second pilot, the first with a trading pass, exposed two more. It did not repeat the first: from
+the first scoring point with resolved forecasts (2026-08-05) on, the pipeline was asked different
+questions, because the Critic's calibration examples, ledger rows that tie on similarity, came back
+from the approximate vector index in a different order. About $4.55 of answers were paid for again.
+Every index search is now exact and repeatable (8043c93, 3eb91b0;
+[decision 0045](decisions/0045-exact-repeatable-search.md)), and since then a rerun for nothing
+reproduces every score. And the Monitor refused almost everything. Before the change: 54 of 56
+triggers ended `no_match` (16 with no open event, 38 refused), the Monitor matched 2 of the 40
+documents it saw, and the simulation placed one order. It had read "bears on exactly one candidate"
+as "states the resolving figure", and four CPI months had taken four of the five candidate places,
+so the nearest Fed meeting was not offered. The candidates are now the next event of each series,
+and the instruction says that a trigger bears on an event when it is evidence about how the event
+will resolve (8ba15ed; [decision 0044](decisions/0044-match-next-event-of-a-series.md)). After the
+change: the Monitor matched 23 of the same 40 documents in both published runs, 33 triggers ended
+`no_match`, and the simulation placed 7 and 9 orders. The same incomplete Critic answer also
+recurred once; b7ef30d fixed what a second check found in these fixes.
+
+What was and was not changed after seeing results. The matching change was made after seeing that
+54 of the second pilot's 56 triggers ended `no_match` and that the simulation placed one order; no
+result of a matched episode had been seen beyond that one order. The scoring pass does not use the
+match step, so the systems' scores at the fixed horizons are untouched by it; the trading pass and
+the news-time scores are what it changed. The other fixes make an answer possible or repeatable,
+and change no forecast already produced. Exact search does change which passages and calibration
+examples a run is given (the exact nearest instead of an approximation), the same for every system,
+and it was not chosen on a score. The model assignments changed at the owner's
+instruction (commit 4e1de71, at 02:42 UTC on 2026-11-28, while the earlier-assignments run was
+still running; it finished at 03:05). Between the two published runs, a failed API call also came
+to be charged its worst case and to end its episode instead of the run (ac8d836), and a repaired
+answer served from the cache to count the two calls it took (0898c56); neither published run had a
+failed API call. Not changed between any two runs: the Generator's, Critic's and Researcher's
+instructions, the beam search and its checks, the aggregation, the shrinkage toward the market
+price, the sizing rule, the gate's limits, the routing thresholds and the stops' settings. Nothing
+was tuned on a score. Each published run was made once at its commit and then rerun for nothing to
+check that it repeats; neither was repeated to get a different number. These five runs and the
+two free reruns are every backtest with a model that was made.
+
+### What the results mean and do not mean
+
+They mean that on this sample no system forecast better than the market's own price: the first
+half of the evaluation's question has the answer no. The second half is not shown either way: with
+abstentions scored as the market, the pipeline was level with one call with retrieved passages and
+ahead of a single prompt, inside overlapping intervals, and under the earlier assignments it was
+behind both one-call systems with passages.
+
+They do not mean that the agent cannot beat the market, or that the architecture adds nothing.
+Seven events cannot separate skill from luck: every interval overlaps every other, and the
+differences between the two published runs are smaller than the intervals. The trading simulation
+placed 7 and 9 orders, too few for its result to mean anything about edge, and its fills are
+simulated from candles.
+
+Weaknesses the runs showed, reported as they are and not fixed:
+
+- The pipeline's score on the forecasts it answered is far worse than the market's on those same
+  forecasts (0.0529 against 0.0132 in the headline run): the market was nearly right on them.
+- The pipeline never forecast the event where the market was most wrong. The window's first event,
+  `KXCPIYOY-26JUN`, carries 69.5% of the market's own error, and the pipeline abstained on all 63 of
+  its forecasts in every run, because the corpus starts at the window's start.
+- 16 of the trading pass's 56 documents came after the last stored event had closed (the snapshot
+  holds settled events only), so they could match nothing.
+- The calibration stop tripped in both passes of both published runs, on `fed_decision`. The
+  fill-failure stop never had the ten orders it needs.
+- The Critic's five calibration examples are often the same market at three horizons.
+- A news-triggered episode can spend a whole depth-3 tree and then end `low_coverage` (three in the
+  earlier-assignments run, one in the headline run).
 
 ### Running the systems that need a model
 
-Before any paid run, rehearse it.
+The paid runs above were made in the steps below, and the same steps repeat them. Before any paid
+run, rehearse it.
 [scripts/rehearse_backtest.py](../scripts/rehearse_backtest.py) drives the whole backtest over the
 frozen data with a fixed rule in place of every model answer: every system at every scoring point
 and the pipeline at every news trigger. It builds the retrieval indexes, sizes and gates orders
@@ -540,7 +816,11 @@ another name, for example `PMFA_ANTHROPIC_API_KEY`, and name it in `models.api_k
 
 #### The runs, in order
 
-With `ANTHROPIC_API_KEY` set and the data built, in this order.
+The headline run was made in the steps below, with `ANTHROPIC_API_KEY` set and the data built; the
+commands are the ones it used. The earlier runs went through the same steps under their own run
+names (`scoring`, `full`, `final`, `final-rerun`); the first pilot ran the default four systems with
+`--no-trade`. `pmfa backtest` writes `runs/<date>-<run name>`, the date being the day the run
+started, and prints the directory when it finishes.
 
 **1. Dry run.** It calls no model.
 
@@ -582,55 +862,64 @@ Assumptions:
   - Answers already in the response cache cost nothing on a rerun; the estimate does not subtract them.
 ```
 
-With the default systems (without `single_pass_similarity`) the total is $5.59 to $87.20. Both are
-inside the default $100 cap. The estimate uses assumed token counts until the cache holds recorded
-costs; the high-effort calls are assumed to write 6,000 output tokens each, thinking included. If a
-run did reach the cap it would stop there and be marked partial.
+With the default systems (without `single_pass_similarity`) the total is $5.59 to $87.20. The
+rebuild of 2026-11-27 that the paid runs read has 56 trading triggers, one more. The headline run
+cost $13.5998, inside the estimate and near its floor. Once the cache holds recorded costs, a fresh
+dry run prices calls from them instead of from the assumed token counts.
 
-**2. A subsample.** Three scoring points and three triggers; the dry run estimated $0.80 to $5.76 for
-the default systems. Its report shows the real cost per call and per episode, and its answers stay in
-the cache.
+**2. A small pilot.** One scoring point and one trigger, under a small cap. The headline run's pilot
+cost $0.1021: three new answers (the three baselines on Opus 5.5) and five from the cache. Both of
+its pipeline episodes ended `no_evidence`.
 
 ```bash
-uv run pmfa backtest --limit 3 --run-name pilot
+uv run pmfa backtest --systems market,prompt_only,single_pass,single_pass_similarity,pipeline --limit 1 --cap 3 --run-name opus-pilot
+```
+
+**3. The full run**, under a cap chosen from the pilot and a fresh dry run. The headline run's cap
+was $30, and it spent $13.5998 in 58 minutes. Answers already in the cache cost nothing: since every
+index search became exact ([decision 0045](decisions/0045-exact-repeatable-search.md)), a run asks
+the same questions as an earlier run on the same data. Before that change the second pilot paid
+again, about $4.55, for answers the first had bought. Both published runs kept the default stops,
+and both halted themselves on calibration (see "Fill assumptions and their limits").
+
+```bash
+uv run pmfa backtest --systems market,prompt_only,single_pass,single_pass_similarity,pipeline --cap 30 --run-name opus
 ```
 
 ```bash
-uv run pmfa report runs/YYYY-MM-DD-pilot
+uv run pmfa report runs/2026-11-28-opus
 ```
 
-**3. The full run**, with a cap chosen from the pilot's measured cost and a fresh dry run (which now
-prices calls from the cache). Cached answers from the pilot cost nothing again. Its trading pass is
-likely to halt itself on fill failures or on calibration (see "Fill assumptions and their limits");
-for a run without the fill-failure stop, pass `--config` a copy of `pmfa.toml` with
-`oversight.fill_failure_window = 0`.
+**4. The free rerun.** The same command under a cap too small for real work. Every answer comes from
+the cache, so it costs nothing, and its scores must equal the first run's. Compare its
+`metrics.json`, `trades.csv` and `forecasts.csv` with the first run's. For the headline run it cost
+$0.0000 and matched (see [the headline run](#the-headline-run-current-model-assignments-2026-11-28-opus)).
 
 ```bash
-uv run pmfa backtest --dry-run --systems market,prompt_only,single_pass,single_pass_similarity,pipeline
+uv run pmfa backtest --systems market,prompt_only,single_pass,single_pass_similarity,pipeline --cap 2 --run-name opus-rerun
 ```
+
+**5. Publish as scores only.** The earlier-assignments run was published the same way, from
+`runs/2026-11-28-final` under the name `2026-11-28-earlier-models`; both with the code at commit
+c83cc5b.
 
 ```bash
-uv run pmfa backtest --systems market,prompt_only,single_pass,single_pass_similarity,pipeline --cap 90 --run-name full
+uv run pmfa report runs/2026-11-28-opus --publish 2026-11-28-opus --scores-only
 ```
 
-```bash
-uv run pmfa report runs/YYYY-MM-DD-full --publish YYYY-MM-DD-full --scores-only
-```
-
-`YYYY-MM-DD` is the date the run started; `pmfa backtest` prints the run directory when it finishes.
-Publishing without `--scores-only` commits the manifest, the per-forecast table, the metrics, the
-report and figures, and the saved traces. With `--scores-only`, which the owner chose for every
-run with model forecasts, it leaves out the per-forecast table, the traces and the price-revealing
-parts of the metrics. The notebook
+Publishing without `--scores-only` copies the manifest, the per-forecast table, the metrics, the
+report and figures, and the saved traces to `evaluation/runs/NAME/`, to be committed. With
+`--scores-only`, which the owner chose for every run with model forecasts, it leaves out the
+per-forecast table, the traces and the price-revealing parts of the metrics. The notebook
 [notebooks/evaluation.ipynb](../notebooks/evaluation.ipynb) reads the newest published run: it
 recomputes the scores when the per-forecast table is there, and reads them from `metrics.json` when
 the run was published as scores only.
 
 ## Limitations
 
-- **The agent's forecasting has not been measured.** No backtest or other evaluation with a model
-  has been run here; the only forecasting result measured is the market's own (its Brier score and
-  calibration error).
+- **The agent did not beat the market, on a small sample.** In both published paid runs every
+  system's Brier score was worse than the market's, and the pipeline's skill interval lies below
+  zero ([Results](#results)).
 - **The sample is small.** The window from 2026-07-01 holds 7 settled events in the two followed
   series. No result on it can separate skill from luck; the harness is the deliverable and its numbers
   are a pilot.
@@ -638,9 +927,13 @@ the run was published as scores only.
   ([The market baseline](#the-market-baseline-2026-11-26)).
 - **Backtest fills are simulated from candles**, with no order-book depth
   ([Fill assumptions and their limits](#fill-assumptions-and-their-limits)).
-- **A backtest's trading simulation is likely to halt itself early**, on fill failures or on
-  calibration; the reasons and the numbers are in
-  [Fill assumptions and their limits](#fill-assumptions-and-their-limits).
+- **The trading simulation halted itself early** in both published runs, on the calibration stop
+  for Fed decisions in early October, after 7 and 9 orders: too few for its result to say anything
+  about edge ([Fill assumptions and their limits](#fill-assumptions-and-their-limits)).
+- **The pipeline never forecast the window's first event**, the June CPI release, where the market
+  was most wrong: the corpus starts at the window's start and held almost no evidence for it.
+- **16 of the trading pass's 56 news triggers had no open event**: they came after the last stored
+  event had closed, and the snapshot holds settled events only.
 - **Sample episodes are hand-made.** Their model records are fixed text written in advance, with an
   AI coding assistant and with the outcomes known. They are not the output of the pipeline's roles.
 - **Exchange-side protections are documented, not verified.** The subaccount restriction, the
@@ -666,7 +959,7 @@ handful of markets per example, one book level per side, no candle series), some
 [tests/world/kalshi/fixtures/](../tests/world/kalshi/fixtures/) whose `_source` says they were
 recorded, API responses cut down to a few items each (the four candle files hold two to seven
 candles each), and the events under [tests/forecast/fixtures/](../tests/forecast/fixtures/), cut
-down to a few markets each; and the published run's `forecasts.csv` (312 rows: the market price of
+down to a few markets each; and the market baseline's `forecasts.csv` (312 rows: the market price of
 104 markets in 7 events at three horizons, each with its outcome), `manifest.json`, which names the
 12 events the snapshot builder did not store, with their close times, and `metrics.json`,
 `report.md` and `figures/`, which summarize those rows (scores by horizon, sample sizes by event and
@@ -676,6 +969,16 @@ whose `_source` says CONSTRUCTED were built by hand from Kalshi's API documentat
 recorded exchange data. The snapshot with its candle series and the corpus are not committed: they
 are rebuilt locally and ignored by git. The one synthetic story in `single-origin-syndicated` uses
 made-up outlets on reserved `.example` domains.
+
+When they are added under `evaluation/runs/`, the folders of the two paid runs published as scores
+only (`2026-11-28-earlier-models` and `2026-11-28-opus`) will hold aggregates only: each run's
+manifest, its metrics, its report and three figures drawn from those metrics. They hold scores,
+counts, calibration errors and model-call costs, and no per-forecast table, no traces and no trades.
+Their metrics leave out what [What a run writes and what is committed](#what-a-run-writes-and-what-is-committed)
+lists: every dollar result of the trading simulation, the equity curve, P&L by market and by event,
+each system's event and markets with the largest share of the error, the market's small reliability
+bins, and the reliability tables with abstentions scored as the market. Of the trading result they
+say only the number of fills (3 and 5) and that it was a loss.
 
 **The exchange data here is not cleared for reuse.** Kalshi's API documentation says that using the
 API binds the user to its [Developer Agreement](https://kalshi.com/developer-agreement). The copy
