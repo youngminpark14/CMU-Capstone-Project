@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from .controller import EpisodeController, NotPaused, open_checkpointer, state_client
-from .graph import build_graph, mermaid
+from .graph import build_graph
 from .pipeline import episode_id_for
 
 __all__ = [
@@ -11,7 +11,6 @@ __all__ = [
     "NotPaused",
     "build_graph",
     "episode_id_for",
-    "mermaid",
     "open_checkpointer",
     "state_client",
 ]

@@ -4,8 +4,8 @@
 
 pmfa forecasts Kalshi prediction markets on U.S. economic releases (Federal Reserve rate decisions
 and monthly inflation), sizes a small position, checks it against limits written in code, and
-waits for a person to approve the order. It is a capstone project: mock funds only, no way to
-place an order on Kalshi's production exchange, and not trading advice.
+asks a person before any order goes to an exchange. It is a capstone project: mock funds only, no
+way to place an order on Kalshi's production exchange, and not trading advice.
 
 ## How it works
 
@@ -17,7 +17,8 @@ A trigger (a new official release, a price move, or a scheduled check) starts on
    probability for every market of the event.
 4. **Size**: compare the forecast with the price after fees and size a small order.
 5. **Gate**: check the order against nineteen rules in code (caps, loss stops, liquidity).
-6. **Route**: when it runs live, a person approves, resizes or rejects the proposal.
+6. **Route**: in `pmfa ask` and in demo mode a person approves, resizes or rejects the proposal;
+   a backtest and shadow mode fill it on paper and mark it as one that needed approval.
 7. **Execute and record**: one limit order, filled at once or cancelled, and every step saved so
    the episode can be replayed.
 
@@ -70,8 +71,8 @@ the hour. A key that is not scoped to one workspace also needs `ANTHROPIC_WORKSP
 | `uv run pmfa data build` | Rebuilds the frozen data a backtest reads; no key. |
 | `uv run pmfa backtest --dry-run` | Prints a backtest's plan and estimated cost; calls no model. |
 | `uv run pmfa backtest` | Runs the backtest; its model systems need a key. |
-| `uv run pmfa shadow` | One pass on live prices; trades only on paper. |
-| `uv run pmfa demo` | Orders on Kalshi's demo exchange, each waiting for your approval. |
+| `uv run pmfa shadow` | One pass on live prices; trades only on paper. Needs a key. |
+| `uv run pmfa demo` | Orders on Kalshi's demo exchange, each waiting for your approval. Needs a key and demo credentials. |
 | `uv run pmfa halt` | Stops all trading until you resume. |
 | `uv run pmfa --help` | Lists every command. |
 
@@ -79,19 +80,22 @@ the hour. A key that is not scoped to one workspace also needs `ANTHROPIC_WORKSP
 
 ## Result
 
-One backtest on seven settled events (104 markets, 312 forecasts). Brier score, lower is better:
+Scores on seven settled events (104 markets, 312 forecasts). Brier score, lower is better:
 
 | System | Brier score |
 | --- | --- |
 | Market price | 0.0345 |
 | One model call, no evidence | 0.0843 |
-| One model call with retrieved passages | 0.0597 to 0.0671 |
+| One model call with passages ranked by similarity | 0.0597 |
+| One model call with passages ranked by recency and origin | 0.0671 |
 | Full pipeline | 0.0662 |
 
 No system forecast better than the market's own price, and seven events are too few to separate
 skill from luck. The pipeline answered 249 of the 312 forecasts; the rest count at the market's
-price. The market's scores are published in full in
+price. The market row is published in full in
 [evaluation/runs/2026-11-26-market-baseline/report.md](evaluation/runs/2026-11-26-market-baseline/report.md).
+The model rows come from a paid run on 2026-11-28; its per-forecast results are not in this
+repository, because Kalshi's terms restrict sharing its data.
 
 ## Layout
 

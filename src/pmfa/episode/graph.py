@@ -73,13 +73,4 @@ def build_graph(
     return _wire(pipeline.nodes()).compile(checkpointer=checkpointer)
 
 
-def mermaid() -> str:
-    """The episode graph as Mermaid text."""
-
-    def placeholder(state: EpisodeState) -> dict[str, Any]:  # pragma: no cover - never run
-        raise AssertionError("the Mermaid graph is drawn, not run")
-
-    return _wire(dict.fromkeys(EDGES, placeholder)).compile().get_graph().draw_mermaid()
-
-
-__all__ = ["EDGES", "build_graph", "mermaid"]
+__all__ = ["EDGES", "build_graph"]

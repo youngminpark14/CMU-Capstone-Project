@@ -44,11 +44,12 @@ uv run pmfa --help
    per-folder README, no notebook. A docstring is one short line saying what the thing is or
    does. Code carries no reasons for decisions, no history and no references to documents; those
    belong in the owner's capstone report, not in the repository.
-2. **Docstrings the program reads.** Three kinds are read at run time and count as code: the class
+2. **Docstrings the program reads.** Four kinds are read at run time and count as code: the class
    docstrings of the role output records in `records/roles.py` (they are part of the answer format
    sent to the model and of the cache key), the docstrings of the command functions in `cli/`
-   (the help text), and the docstrings of `StateService` methods (the MCP tool descriptions).
-   Changing one changes behaviour.
+   (the help text), the docstrings of `StateService` methods (the MCP tool descriptions), and the
+   module docstrings of the two files in `scripts/` (their `--help` text). Changing one changes
+   behaviour.
 3. **Contracts first.** Code against `records/` and `ports.py` as written. You may add an optional
    field or a new record when you need one, and say so in your report. Never rename or remove one.
    Do not edit `pyproject.toml` or `uv.lock`; report a dependency you need instead.

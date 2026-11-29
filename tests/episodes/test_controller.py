@@ -1,4 +1,4 @@
-"""The controller around the graph: pause and resume across objects, idempotency, the drawing."""
+"""The controller around the graph: pause and resume across objects, and idempotency."""
 
 from __future__ import annotations
 
@@ -8,7 +8,7 @@ import sys
 
 import pytest
 
-from pmfa.episode import EpisodeController, episode_id_for, mermaid, open_checkpointer
+from pmfa.episode import EpisodeController, episode_id_for, open_checkpointer
 from pmfa.episode.pipeline import client_order_id
 from pmfa.errors import ExchangeError
 from pmfa.records.decision import (
@@ -377,7 +377,7 @@ def recording_world():
 
 
 def test_a_first_run_finds_an_order_already_placed_under_its_client_order_id_and_sends_no_other():
-    """The same trigger always builds the same client order id."""
+    """A first run that finds its client order id already on the exchange records it, sends none."""
     first_world = recording_world()
     with EpisodeController(first_world) as controller:
         first = controller.run(first_world.file.trigger)
@@ -419,14 +419,6 @@ def test_running_a_trigger_again_continues_an_episode_that_died_at_execute(after
         assert record.exit is Exit.EXECUTED and len(world.store.list_orders()) == 1
     else:
         assert record.exit is Exit.ERROR and world.store.list_orders() == []
-
-
-def test_the_graph_is_drawn_as_mermaid():
-    text = mermaid()
-    assert text.startswith("---") or "graph" in text
-    nodes = ("match", "research", "forecast_step", "size", "gate", "route", "pause", "record")
-    for node in (*nodes, "hold", "reconcile"):
-        assert node in text
 
 
 def test_once_an_order_may_be_on_the_exchange_no_path_leads_back_to_sending():

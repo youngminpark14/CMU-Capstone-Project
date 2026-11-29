@@ -76,8 +76,7 @@ def test_the_second_trace_at_a_shared_instant_holds_nothing_after_its_as_of_time
 ) -> None:
     file, verdict, first_orders = _second_trace(data_config, tmp_path)
 
-    # The starting state is as of the second episode's as-of time: the earlier unfilled
-    # orders are there, the first episode's order, its fill and its equity point are not.
+    # The starting state holds the earlier orders, not the first episode's order, fill or equity.
     assert {o.order_id for o in file.orders} == {f"earlier-{i}" for i in range(9)}
     assert not set(first_orders) & {o.order_id for o in file.orders}
     assert all((o.outcome_at or o.placed_at) <= file.as_of for o in file.orders)
@@ -85,8 +84,7 @@ def test_the_second_trace_at_a_shared_instant_holds_nothing_after_its_as_of_time
     assert all(f.filled_at <= file.as_of for f in fills)
     assert all(s.settled_at <= file.as_of for s in file.settlements)
     assert all(p.at <= file.as_of for p in file.equity)
-    # Nor does the ledger tell of that order: no entry says an order filled unless the
-    # file holds that order with its fills, and no entry is resolved after the as-of time.
+    # No ledger entry reports a fill the file lacks, or resolves after the as-of time.
     filled = {(o.episode_id, o.market_ticker) for o in file.orders if o.fills}
     assert all(not e.traded or (e.episode_id, e.market_ticker) in filled for e in file.ledger)
     assert all(e.resolved_at is not None and e.resolved_at <= file.as_of for e in file.ledger)
@@ -100,7 +98,6 @@ def test_a_critic_rejection_from_an_earlier_episode_is_in_the_trace_and_it_repla
     claim, reason = "claim X from an earlier episode", "unsupported"
     file, verdict, _ = _second_trace(data_config, tmp_path, rejection=(claim, reason))
 
-    # The forecaster of the second episode was shown the earlier rejection, so the replay
-    # must be shown it too. The first episode made none: the scripted critic rejects nothing.
+    # The earlier rejection is in the trace; the first episode made none.
     assert file.rejections == [RecordedRejection(event_ticker=FED, claim=claim, reason=reason)]
     assert verdict == "replays and matches"
