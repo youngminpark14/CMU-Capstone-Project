@@ -22,17 +22,6 @@ record and returns one, and none can call a tool. Code does every retrieval, che
 It never trades real money and has no way to place an order on Kalshi's production exchange; its
 only orders go to Kalshi's demo exchange, which uses mock funds. It is not trading advice.
 
-## Status
-
-- Built end to end, with an offline suite of more than 1,500 tests (no keys, no network).
-- Five sample episodes replay offline and match their committed outputs.
-- Measured in four paid backtests (2026-11-27 and 28): no system forecast better than the market's
-  own price, and the full pipeline scored worse than the market ([Results](#results)).
-- The paid runs' frozen data, rebuilt 2026-11-27: 7 settled events, 104 markets, 46 Fed and 10 BLS
-  documents.
-- Model calls have cost $42.1342 in all, $0.1182 of it for four live runs of `pmfa ask`.
-- A read-only check of a live Kalshi demo account passed on 2026-11-27; no order was sent there.
-
 ## Project structure
 
 ```text
