@@ -161,7 +161,7 @@ The pipeline code is identical in every mode. Only what sits behind the ports ch
 | Port | Replay | Backtest | Shadow | Demo |
 | --- | --- | --- | --- | --- |
 | Exchange | One recorded JSON file ([recorded.py](../src/pmfa/world/recorded.py)) | Frozen snapshot read as of the clock ([snapshot/reader.py](../src/pmfa/world/snapshot/reader.py)) | Kalshi production, public data only, no credentials ([kalshi/production.py](../src/pmfa/world/kalshi/production.py)) | Kalshi demo exchange ([kalshi/demo.py](../src/pmfa/world/kalshi/demo.py)) |
-| Evidence | Documents in the recorded file | Frozen corpus read as of the clock ([evidence/corpus.py](../src/pmfa/world/evidence/corpus.py)) | Live Federal Reserve and BLS sources, plus any RSS or Atom feeds listed in `sources.feeds` (none by default) ([evidence/live.py](../src/pmfa/world/evidence/live.py)) | The same as shadow |
+| Evidence | Documents in the recorded file | Frozen corpus read as of the clock ([evidence/corpus.py](../src/pmfa/world/evidence/corpus.py)) | Live Federal Reserve and BLS sources, plus any RSS or Atom feeds listed in `sources.feeds` (none by default) or by a followed series, stored in `data/live-corpus/` apart from the frozen corpus ([evidence/live.py](../src/pmfa/world/evidence/live.py)); `pmfa ask` adds a Coinbase price snapshot ([evidence/spot.py](../src/pmfa/world/evidence/spot.py)) | The same as shadow |
 | Models | Cassettes ([cassette.py](../src/pmfa/models/cassette.py)) | Claude API through the gateway, with the response cache | Claude API | Claude API |
 | Executor | Paper. Decisions read the recorded execution-time books; orders fill against the recorded fill books where the recording has them | Paper. Decisions read the as-of book; orders fill against a book built from the one-minute candle, else the hourly candle, that holds the order's arrival time (the as-of time plus the latency), which no decision sees, and the fill counts only from that candle's end | Paper, against the live order book | Demo exchange: real orders, mock funds |
 | Who approves | The recorded review, if any | Nobody: approve-tier trades are filled and tagged | Nobody by default (filled and tagged), or a human when review is turned on | A human, for every order: demo mode always runs at the approval stage |
@@ -244,8 +244,11 @@ September statement.
 `pmfa data build`; [test_recency_example.py](../tests/knowledge/test_recency_example.py) recomputes
 it from a fixture of the nine passages. One query on one date with one embedder illustrates the
 mechanism and does not measure its value. The measurement is the ranking ablation in
-[evaluation.md](evaluation.md#systems-compared) (`single_pass` against `single_pass_similarity`),
-which has not been run with a model.
+[evaluation.md](evaluation.md#systems-compared) (`single_pass` against `single_pass_similarity`). In
+the two published paid runs it pointed both ways: under the earlier model assignments recency- and
+origin-aware ranking scored 0.0519 against similarity's 0.0578, and under the current ones 0.0671
+against 0.0597, each inside overlapping intervals ([results](evaluation.md#results)). On 7 events
+it shows no difference.
 
 ## The scenario tree search
 
@@ -544,9 +547,10 @@ time.
 | `pmfa data build` | Rebuild the evidence corpus and the exchange snapshot for the backtest window. |
 | `pmfa data status` | Print the corpus and snapshot manifests. |
 | `pmfa backtest` | Score the systems on the frozen snapshot and simulate news-triggered trading (`--dry-run`, `--limit`, `--systems`, `--cap`, `--no-trade`, `--no-score`, `--run-name`, `--config`). |
-| `pmfa report` | Build `report.md` and figures for a run directory; `--publish NAME` copies it to `evaluation/runs/NAME`, and refuses a run answered by supplied models (scripted answers or a rehearsal). `--scores-only` leaves the per-forecast table, the traces and the price-revealing parts of the metrics out of the published copy. |
+| `pmfa report` | Build `report.md` and figures for a run directory; `--publish NAME` copies it to `evaluation/runs/NAME`, and refuses a run answered by supplied models (scripted answers or a rehearsal). `--scores-only` leaves the per-forecast table, the traces and the price-revealing parts of the metrics (every dollar result of the trading simulation among them) out of the published copy, and refuses a run in which a system lacks one to four of the market's forecasts in a block. |
 | `pmfa shadow` | Shadow mode: live data, simulated fills, no orders. |
 | `pmfa demo` | Demo mode: Kalshi's demo exchange, mock funds, every order needs approval. |
+| `pmfa ask` | One shadow episode now on one market of a series (`KXBTCD` for a live demo): saves the sources it read under `runs/ask/`, answers YES or NO, and waits for your decision (`--market`, `--decide`, `--min-minutes`). See [demo.md](demo.md). |
 | `pmfa review` | `list`, `show`, `approve`, `resize` and `reject` proposals that wait for you. |
 | `pmfa reconcile` | Ask the exchange now about every order whose outcome is unknown, by client order id; it sends nothing (`--mode`). `--episode ID` settles one episode that died while its order was being sent. |
 | `pmfa halt` | Set the persisted halt flag and cancel all open orders. With no `--mode` it halts every live mode (shadow and demo); `--mode` narrows it to one; `--status`, `--resume`. |
@@ -588,13 +592,19 @@ when caps contradict each other, for example a per-order cap at or above the exc
 `sources.feeds` lists RSS or Atom feed URLs that shadow and demo mode poll as secondary evidence. It
 is empty by default, so nothing is fetched from a feed unless you list one. A feed on the host of a
 primary source (`federalreserve.gov`, `bls.gov`) is refused, so a feed item never counts as a
-primary origin. Backtests do not read feeds.
+primary origin. Backtests do not read feeds. A series can list its own `feeds`, read while it is
+followed, and a `spot_product` (a Coinbase product id such as `BTC-USD`, read from
+`sources.coinbase_url`) whose live price `pmfa ask` reads as a primary document for it. The
+Bitcoin series `KXBTCD` has both and is switched off: `pmfa ask KXBTCD` switches it on for its
+one run, and nothing else follows it ([decision 0047](decisions/0047-ask-one-market.md)). A
+series' own feeds and spot price are retrieved only for episodes of its category, inside the
+retrieval call, so the crypto news never reaches a Fed or CPI episode.
 
 The most important defaults:
 
 | Setting | Default |
 | --- | --- |
-| Followed series | `KXFEDDECISION` (Fed decision), `KXCPIYOY` (CPI year over year) |
+| Followed series | `KXFEDDECISION` (Fed decision), `KXCPIYOY` (CPI year over year); `KXFED`, `KXPAYROLLS` and `KXBTCD` (Bitcoin, for `pmfa ask`) are listed but off |
 | Kelly fraction | 0.25 (quarter-Kelly), multiplied by forecast confidence |
 | Shrinkage toward the market price | 0.5 |
 | Minimum edge after fees | $0.02 per contract |

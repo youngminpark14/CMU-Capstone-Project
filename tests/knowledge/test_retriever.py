@@ -147,6 +147,29 @@ def test_published_after_keeps_only_newer_passages(knowledge: ChromaKnowledge) -
     assert all(h.passage.published_at > datetime(2026, 11, 11, tzinfo=UTC) for h in hits)
 
 
+def test_another_categorys_own_feeds_and_spot_price_stay_out_of_retrieval() -> None:
+    """The Bitcoin series' crypto news and Coinbase snapshot never reach a Fed episode."""
+    cfg = Config.model_validate({"sources": {"feeds": ["https://www.listed.example/rss"]}})
+    knowledge = make(cfg)
+    text = "The Federal Reserve cuts the federal funds rate in December, traders say."
+    knowledge.index_documents(
+        [
+            doc("crypto-news", text, source="cointelegraph.com"),
+            doc("spot", text, source="coinbase.com"),
+            doc("listed-feed", text, source="listed.example"),
+            doc("official", text, source="federalreserve.gov"),
+        ]
+    )
+
+    def sources(category: str) -> set[str]:
+        hits = knowledge.search_evidence(FED_QUERIES, as_of=AS_OF, category=category, k=50)
+        return {h.passage.source for h in hits}
+
+    assert sources("fed_decision") == {"listed.example", "federalreserve.gov"}
+    assert {"cointelegraph.com", "coinbase.com"} <= sources("crypto")
+    knowledge.close()
+
+
 def test_naive_as_of_is_refused(knowledge: ChromaKnowledge) -> None:
     knowledge.index_documents(corpus())
     with pytest.raises(ValueError, match="naive"):
@@ -560,6 +583,61 @@ def test_the_evidence_search_is_exact_and_the_same_on_two_copies_of_an_index(
                 per_query.append([(h.id, h.similarity) for h in hits])
             seen.append(per_query)
     assert seen[0] == seen[1]
+
+
+def test_no_search_uses_chromas_own_nearest_neighbour_query(
+    knowledge: ChromaKnowledge, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Chroma's ``query`` is approximate and not repeatable: every search must rank in code.
+
+    On a corpus this small Chroma's query happens to be exact, so comparing
+    results cannot tell the two apart; forbidding the call can.
+    """
+    from chromadb.api.models.Collection import Collection
+
+    def forbidden(self, *args, **kwargs):  # type: ignore[no-untyped-def]
+        raise AssertionError("a search called Chroma's approximate query")
+
+    monkeypatch.setattr(Collection, "query", forbidden)
+    knowledge.index_documents(corpus())
+    opened, closes = datetime(2026, 10, 29, tzinfo=UTC), datetime(2026, 12, 9, 19, tzinfo=UTC)
+    knowledge.index_events(
+        [event("KXFEDDECISION-26DEC", "Fed decision in December", opened, closes)]
+    )
+    knowledge.index_ledger(
+        [
+            entry(
+                "held",
+                "Will the Fed hold rates?",
+                "fed_decision",
+                datetime(2026, 9, 17, tzinfo=UTC),
+            )
+        ]
+    )
+    assert knowledge.search_evidence(FED_QUERIES, as_of=AS_OF, category="fed_decision")
+    assert knowledge.search_events("Fed decision", as_of=AS_OF)
+    assert knowledge.search_ledger("Fed hold", as_of=AS_OF, category="fed_decision")
+
+
+def test_a_search_reads_its_rows_in_pages(
+    knowledge: ChromaKnowledge, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """One read of more than about 32,000 rows fails inside Chroma, so reads are paged."""
+    from pmfa.knowledge import index as index_module
+
+    small = config(passage_words=30, passage_overlap_words=5)
+    with make(small) as k:
+        k.index_documents([*corpus(), *syndicated_copies()])
+        query = k.index.embed(FED_QUERIES)[0]
+        whole = [(h.id, h.similarity) for h in k.index.query_evidence(query, as_of=AS_OF, n=50)]
+        assert len(whole) > 12
+        monkeypatch.setattr(index_module, "_PAGE", 5)  # several pages, the last one short
+        paged = [(h.id, h.similarity) for h in k.index.query_evidence(query, as_of=AS_OF, n=50)]
+        assert paged == whole
+        monkeypatch.setattr(index_module, "_PAGE", len(whole))  # the last page exactly full
+        assert [
+            (h.id, h.similarity) for h in k.index.query_evidence(query, as_of=AS_OF, n=50)
+        ] == whole
 
 
 # -- ledger

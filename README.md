@@ -24,13 +24,14 @@ only orders go to Kalshi's demo exchange, which uses mock funds. It is not tradi
 
 ## Status
 
-- Built end to end, with an offline suite of more than 1,300 tests (no keys, no network).
+- Built end to end, with an offline suite of more than 1,500 tests (no keys, no network).
 - Five sample episodes replay offline and match their committed outputs.
-- Only the market's own forecasting score has been measured; no evaluation with a model has run yet.
-- Frozen real data, built 2026-11-25: 7 settled events, 104 markets, 45 Fed and 10 BLS documents.
+- Measured in four paid backtests (2026-11-27 and 28): no system forecast better than the market's
+  own price, and the full pipeline scored worse than the market ([Results](#results)).
+- The paid runs' frozen data, rebuilt 2026-11-27: 7 settled events, 104 markets, 46 Fed and 10 BLS
+  documents.
+- Model calls have cost $42.1342 in all, $0.1182 of it for four live runs of `pmfa ask`.
 - A read-only check of a live Kalshi demo account passed on 2026-11-27; no order was sent there.
-
-Beating the market price is the hypothesis the evaluation tests, not a result of this project.
 
 ## Project structure
 
@@ -103,6 +104,10 @@ uv run pmfa shadow                           # one pass on live prices; trades o
 uv run pmfa demo                             # demo exchange: each order waits for approval
 ```
 
+For a live demonstration, `uv run pmfa ask KXBTCD` runs one episode now on one hourly Bitcoin
+market, saves the sources it read, answers YES or NO, and waits for you to approve or reject its
+paper trade ([docs/demo.md](docs/demo.md)).
+
 Every demo order waits in `pmfa review list --mode demo`. Demo P&L is never evidence: Kalshi warns
 that demo prices may not reflect real markets. `uv run pmfa --help` lists every command.
 
@@ -124,14 +129,14 @@ Claude Code cloud session, each need [one more step](docs/evaluation.md#the-clau
 - the order and its fill, and the named exit, such as `executed` or `no_edge`.
 
 A backtest writes `forecasts.csv`, `metrics.json` and other files; `pmfa report` adds `report.md`.
-See the [published run](evaluation/runs/2026-11-26-market-baseline/report.md).
+See the [market baseline's report](evaluation/runs/2026-11-26-market-baseline/report.md).
 
 ## Results
 
-One backtest has been run and published. It scored only the market's own price, 7, 3 and 1 days
-before each event's close: not the agent's numbers, but the bar a later system has to clear. Seven
-events are a small sample, so the intervals are wide. The method, the caveats and where the error
-comes from are in [docs/evaluation.md](docs/evaluation.md#results).
+No system forecast better than the market's own price. Seven settled events are a small sample, so
+every interval is wide and nothing here separates skill from luck. The bar is the market's price
+7, 3 and 1 days before each event's close,
+[published in full](evaluation/runs/2026-11-26-market-baseline/report.md):
 
 <!-- results-table:start (tests/docs/test_readme.py checks these numbers against metrics.json) -->
 | Horizon | Forecasts | Markets | Events | Market Brier score | 95% interval |
@@ -141,6 +146,29 @@ comes from are in [docs/evaluation.md](docs/evaluation.md#results).
 | 3d | 104 | 104 | 7 | 0.0330 | 0.0091 to 0.0759 |
 | 1d | 104 | 104 | 7 | 0.0329 | 0.0095 to 0.0760 |
 <!-- results-table:end -->
+
+The headline run (2026-11-28, current model assignments), from its own report. Abstentions are
+scored as the market's price, so the rows compare. Skill is 1 − Brier ÷ market Brier; above 0
+beats it.
+
+| System | Answered (of 312) | Brier score | 95% interval | Skill vs market | 95% interval |
+| --- | --- | --- | --- | --- | --- |
+| market | 312 | 0.0345 | 0.0107 to 0.0775 | 0 | by definition |
+| prompt_only | 312 | 0.0843 | 0.0573 to 0.1280 | -1.4432 | -7.9654 to 0.1228 |
+| single_pass | 312 | 0.0671 | 0.0327 to 0.1103 | -0.9433 | -5.5927 to 0.0477 |
+| single_pass_similarity | 312 | 0.0597 | 0.0378 to 0.0893 | -0.7306 | -4.3714 to 0.1400 |
+| pipeline | 249 | 0.0662 | 0.0332 to 0.1069 | -0.9189 | -4.2462 to -0.1680 |
+
+The pipeline abstained on all 63 forecasts of the June CPI event, for want of evidence; on the 249
+it answered it scored 0.0529, against the market's 0.0132 on the same forecasts. Every other system
+scored worse than the market too, and all the intervals overlap, so the run does not show that the
+architecture adds anything over a single prompt. In the trading simulation, of 56 news triggers,
+the Monitor matched 23 of the 40 that had an open event; the pipeline placed 9 orders, 5 filled, the
+result was a loss, and its calibration stop halted it on 2026-10-02. A run under the earlier model
+assignments came to the same result (pipeline 0.0764, single_pass 0.0519, prompt_only 0.0945). The
+paid backtests and a pilot cost $42.0160 in model calls. The two runs' scores-only folders are not
+in the repository yet; they will be added under `evaluation/runs/`. Every run, and what the results
+do and do not mean: [docs/evaluation.md](docs/evaluation.md#results).
 
 ## Tests
 
@@ -154,14 +182,14 @@ it, with `ruff check` and `ruff format --check`, on every push and pull request.
 - [docs/guardrails.md](docs/guardrails.md): every guardrail, who enforces it, and its test.
 - [docs/evaluation.md](docs/evaluation.md): the full status, method, results, limitations.
 - [docs/checkpoints.md](docs/checkpoints.md): the six checkpoints and feedback, traced to code.
-- [docs/decisions/README.md](docs/decisions/README.md): 46 decision records, each with its reasons.
+- [docs/decisions/README.md](docs/decisions/README.md): 47 decision records, each with its reasons.
 - [docs/glossary.md](docs/glossary.md) and [docs/spec.md](docs/spec.md): the terms and the spec.
 - [examples/README.md](examples/README.md): the sample episodes and where their inputs came from.
 - [notebooks/README.md](notebooks/README.md): a notebook that rebuilds the report's tables.
 
 ## Limitations
 
-- The agent's forecasting has not been measured; only the market's own score has.
+- The agent has been measured, on a small sample, and did not beat the market's price.
 - The sample is small: 7 settled events cannot separate skill from luck.
 - Backtest fills are simulated from candles, and many backtest prices are old trades.
 - Evidence is official sources only: the Federal Reserve and the BLS.
