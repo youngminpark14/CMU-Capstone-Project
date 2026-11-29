@@ -95,14 +95,35 @@ The folder is `runs/ask/<UTC time>-<market>/` (ignored by git):
 
 ## How long it takes and what it costs
 
-Reading the sources took about 45 seconds the first time on a fresh clone and 15 to 20 seconds
-after that, in checks on 28 November 2026 (Kalshi, Coinbase, the three feeds and the Federal
-Reserve listings, spaced two seconds apart per site). The episode
-then makes four short model calls: a query plan and a passage selection (Haiku 5.5), and one
-write-and-score pair on the fast path (Sonnet 5.5, low effort). From the listed prices that is
-about five cents per run, inside the $2.00 per-episode cap, and the calls should take well
-under the 90-second cap of a live episode. Both figures are estimates until a run with a key
-measures them; the trace records each call's tokens, cost and time.
+Three runs with a live key on 28 November 2026 took 38 to 48 seconds each: about 20 seconds to read
+the sources (Kalshi, Coinbase, the three feeds and the Federal Reserve listings, spaced two seconds
+apart per site) and 16 to 21 seconds in the four model calls, a query plan and a passage selection
+on Haiku 5.5 and one write-and-score pair on the fast path on Sonnet 5.5 at low effort. Each run
+cost about three cents ($0.027 to $0.030), inside the $2.00 per-episode cap, and the calls stayed
+well under the 90-second cap of a live episode. The first run on a fresh clone reads every feed in
+full and took about 45 seconds of reading in a check. The trace records each call's tokens, cost
+and time.
+
+## What to expect from the answer
+
+- **It is a weak forecaster on this market, and it shows.** In the first live run the Bitcoin
+  price was above the strike with 25 minutes left, and the agent still put YES at about one chance
+  in three, on the strength of the day's bearish news; the market had YES well above even odds.
+  Two runs a minute apart on one strike gave 72% and 50%. The fast path is two short calls at low
+  effort. After that run the price snapshot was given reference odds (what a trendless walk at the
+  measured rate gives for levels half, one and two typical moves away); whether that steadies the
+  answer has not been measured.
+- **Most runs end without an order**, and an approved proposal often places none. The proposal's
+  limit is the offer price at the moment it was made, and on a market that moves every second the
+  offer can be gone by the time you answer. The agent does not chase a price: it prints
+  `stale_price ... no order sent` and says to ask again. In the live runs one approval ended this
+  way within seconds.
+- **`confidence` on the review card counts independent sources**, as the specification defines
+  it. It is not the agent's certainty: a forecast far from the market's price can show 1.00.
+- **`routed to review because`** lists the conditions for filling without a person that did not
+  hold. They are not faults of the proposal; in shadow mode every proposal comes to you.
+- **Asked twice, you may get two strikes.** The command takes the strike priced nearest even
+  odds at that moment, and says so on the `Market:` line.
 
 ## What can go wrong, and what the output then says
 
@@ -118,6 +139,7 @@ measures them; the trace records each call's tokens, cost and time.
 | No strike has both a bid and an ask | `not run: no market of ... has both a bid and an ask right now`; exit 1. |
 | The forecast shows no edge after fees | `No trade proposed: no_edge: ...`; the answer is still printed. |
 | The favoured side has an edge but too few offers | `No trade proposed: The YES side has the edge ($0.1500 a contract after fees), but its offers are too thin to trade: $400.00 rests near the best price, below the $500.00 floor.` |
+| You approve, but the offer at the proposal's limit is gone | `stale_price: nothing offered at or below the limit ...: no order sent`, then `The price moved while the proposal waited, and the agent does not chase a price ... Run pmfa ask again for a fresh proposal.` |
 | You take longer than 10 minutes to decide | The proposal expires and nothing is placed. |
 | The command is killed while it waits (not Ctrl-C or Ctrl-D) | The proposal stays pending until it expires; `pmfa review reject ID --mode shadow` ends it now. `pmfa review approve` cannot approve it: it runs on the default configuration, where `KXBTCD` is off, so the gate refuses it (`followed_series`). |
 | The shadow stage was advanced to `autonomous` | `not run: the shadow stage is autonomous ...`: an asked proposal must always wait for you. |
@@ -143,7 +165,7 @@ A fill is simulated on paper against the live order book; nothing is ever sent t
 Any proposal waits for your decision; no answer (Ctrl-C or Ctrl-D at the question) rejects it.
 Shadow session open: state in data/state.sqlite.
 Event: BTC price on Nov 28, 2026 at 1am EST? (KXBTCD-26NOV2801)
-Market: $59,800 or above (KXBTCD-26NOV2801-T59799.99)
+Market: $59,800 or above (KXBTCD-26NOV2801-T59799.99), the strike priced nearest even odds right now
 Rules: If the simple average of the sixty seconds of CF Benchmarks' Bitcoin Real-Time Index (BRTI) before 1 AM EST is above 59799.99 at 1 AM EST on Nov 28, 2026, then the market resolves to Yes.
 Closes: 2026-11-28 06:00 UTC, in 38 minute(s).
 Focused on KXBTCD-26NOV2801-T59799.99: two outcomes, YES ($59,800 or above) and NO.

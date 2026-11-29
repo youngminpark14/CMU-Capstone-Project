@@ -325,6 +325,29 @@ def test_the_snapshot_is_one_dated_document_in_plain_words_with_exact_prices() -
     assert re.search(r"Over the last 60 minutes the Bitcoin price ranged", text)
     assert "standard deviation of one-minute BTC price returns" in text
     assert "five-minute steps" in text and "Real-Time Index" in text
+    assert "ending with the latest complete minute" in text
+    # Typical moves grow with the square root of the time, and the odds are the normal curve's
+    # at half, one and two such moves: 69, 84 and 98 in 100, and 31, 16 and 2 above.
+    moves = {
+        minutes: float(
+            re.search(rf"\(about \$([\d,.]+)\) over {minutes} minutes", text)[1].replace(",", "")
+        )
+        for minutes in (15, 60)
+    }
+    five, thirty = (
+        float(found.replace(",", ""))
+        for found in re.search(
+            r"Over 5 minutes a typical move is about \$([\d,.]+) and over 30 minutes about \$([\d,.]+)",
+            text,
+        ).groups()
+    )
+    assert thirty == pytest.approx(moves[15] * 2**0.5, abs=0.02)
+    assert five == pytest.approx(moves[15] / 3**0.5, abs=0.02)
+    assert moves[60] == pytest.approx(moves[15] * 2, abs=0.02)
+    odds = text.split("For scale,", 1)[1]
+    assert "50 times in 100" in odds and "about 69 times in 100" in odds
+    assert "one typical move below about 84" in odds and "two below about 98" in odds
+    assert "higher about 31 times in 100, one higher about 16, two higher about 2" in odds
     assert doc.content_hash == content_hash(text)
     assert len(fetcher.calls) == 3
     # The candles dated after the clock (close $99,999, low and high $5 either side) are left out.
@@ -427,6 +450,33 @@ def test_an_approved_ask_ends_executed_with_a_paper_fill_and_saves_its_folder(
     body = snapshot.read_text(encoding="utf-8")
     assert "- Origin: primary" in body and "**" in body and "$59,812.34" in body
     assert any(str(folder) in line for line in said)
+    # Asked twice, a person may get two strikes: the line says how this one was chosen.
+    assert any(
+        line.startswith("Market:")
+        and line.endswith("the strike priced nearest even odds right now")
+        for line in said
+    )
+
+
+def test_an_approved_proposal_whose_price_moved_away_says_so_in_plain_words(
+    config: Config, patched: Built, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """On a market that moves every second the offer is often gone by the time of the answer."""
+    real = session_module.decide
+
+    def moved(*args: Any, **kwargs: Any) -> Any:
+        record = real(*args, **kwargs)
+        if record.exit is not Exit.EXECUTED:
+            return record
+        return record.model_copy(
+            update={"exit": Exit.STALE_PRICE, "exit_detail": "nothing offered at the limit"}
+        )
+
+    monkeypatch.setattr(session_module, "decide", moved)
+    _, said = _ask(config, "approve")
+    assert any("does not chase a price: no order was placed" in line for line in said)
+    _, said = _ask(config, "reject")
+    assert not any("chase a price" in line for line in said)
 
 
 def test_no_role_input_holds_the_markets_price(config: Config, patched: Built) -> None:
@@ -483,7 +533,8 @@ def test_nothing_published_after_the_trigger_is_read(config: Config, patched: Bu
 
 def test_market_names_the_market_whatever_its_price(config: Config, patched: Built) -> None:
     other = f"{HOUR}-T59699.99"
-    result, _ = _ask(config, "reject", market_ticker=other)
+    result, said = _ask(config, "reject", market_ticker=other)
+    assert not any("nearest even odds" in line for line in said)  # the person named it
     assert result.record.event_ticker == HOUR
     assert set(result.record.forecast.market_probabilities) == {other}
     assert result.folder.name.endswith(other)
@@ -638,6 +689,9 @@ def test_the_answer_and_the_reason_for_no_trade_read_truthfully(
     close = record.forecast.model_copy(update={"market_probabilities": {ATM: 0.49998}})
     [line] = answer_lines(record.model_copy(update={"forecast": close}), market(ATM))
     assert line.startswith("The agent's answer: NO.") and "at 49.9%." in line
+    assert line.endswith("That is close to a coin flip.")
+    [firm] = answer_lines(record, market(ATM))  # the fixture's 62.6%
+    assert "coin flip" not in firm
 
     # The YES side has the edge but too little resting on it; sizing then reports the
     # edge of the NO side, which meets the floor.

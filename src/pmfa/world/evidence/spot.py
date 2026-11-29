@@ -13,7 +13,10 @@ fresh (``refresh=True``), no key:
 The document says in plain sentences what a forecaster of an hourly price market
 needs: the last price; the price 15 minutes, 60 minutes and 24 hours earlier
 with the change; the high and low of the last hour and the last day; how much
-the price moves a minute, scaled to 15 and 60 minutes; and the closes at
+the price moves a minute, scaled to 5, 15, 30 and 60 minutes, with the odds a
+trendless walk at that rate gives for levels half, one and two such moves away
+(a first live trial put a price already above its strike at one chance in three
+of staying there, on the strength of the day's news); and the closes at
 five-minute steps over the last hour. It uses the words a query about the market
 would (Bitcoin, BTC, price, U.S. dollars), since the default embedder matches
 words. Its ``published_at`` is the clock's time after the last read, so nothing
@@ -193,6 +196,16 @@ def snapshot_document(fetcher: Fetcher, product: str, *, base_url: str, clock: C
             f"(about {_money(last * Decimal(str(per15)))}) over 15 minutes and "
             f"{per60 * 100:.2f}% (about {_money(last * Decimal(str(per60)))}) over 60 minutes."
         )
+        per5, per30 = (_money(last * Decimal(str(sd * math.sqrt(m)))) for m in (5, 30))
+        lines.append(
+            f"Over 5 minutes a typical move is about {per5} and over 30 minutes about {per30}: "
+            "it grows with the square root of the time. For scale, a price that keeps moving at "
+            f"that rate with no trend ends above the current {code} price 50 times in 100, above "
+            "a level half a typical move below it about 69 times in 100, one typical move below "
+            "about 84, two below about 98; and above a level half a typical move higher about 31 "
+            "times in 100, one higher about 16, two higher about 2. The typical move to use is "
+            "the one for the time that remains."
+        )
     steps = []
     for k in range(12, -1, -1):
         found = _at(minutes, now - timedelta(minutes=5 * k))
@@ -200,7 +213,8 @@ def snapshot_document(fetcher: Fetcher, product: str, *, base_url: str, clock: C
             steps.append(found)
     if steps:
         lines.append(
-            f"{name} price closes at five-minute steps over the last hour, oldest first: "
+            f"{name} price closes at five-minute steps over the last hour, oldest first, ending "
+            "with the latest complete minute: "
             + ", ".join(f"{_hhmm(end)} {_money(close)}" for end, close in steps)
             + "."
         )

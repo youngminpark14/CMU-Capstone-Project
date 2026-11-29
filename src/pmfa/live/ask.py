@@ -66,6 +66,8 @@ ASKED = "asked by the operator"
 ASK_DIR = "ask"
 """The folder under ``paths.runs_dir`` that holds one folder per asked run."""
 REJECT_NOTE = "rejected in pmfa ask"
+MOVED = (Exit.STALE_PRICE, Exit.EXPIRED, Exit.GATE_REJECTED)
+"""Exits of an approved proposal whose order was not placed because the market had moved on."""
 
 Say = Callable[[str], None]
 Choice = tuple[ReviewDecision, int | None]
@@ -389,7 +391,11 @@ def answer_lines(record: EpisodeRecord, market: Market) -> list[str]:
     percent = math.floor(p * 1000 + 1e-9) / 10
     if p < 0.5:
         percent = min(percent, 49.9)
-    return [f"The agent's answer: {word}. It puts the chance of YES ({label}) at {percent:.1f}%."]
+    close = " That is close to a coin flip." if 45 <= percent <= 55 else ""
+    return [
+        f"The agent's answer: {word}. It puts the chance of YES ({label}) at {percent:.1f}%."
+        + close
+    ]
 
 
 def thin_side_line(record: EpisodeRecord, config: Config) -> str | None:
@@ -625,9 +631,10 @@ def run_ask(
         except (AskError, ExchangeError, NotFound) as exc:
             say(f"not run: {exc}")
             return AskResult(exit_code=1)
+        why = "" if market_ticker else ", the strike priced nearest even odds right now"
         question = [
             f"Event: {event.title} ({event.event_ticker})",
-            f"Market: {market.subtitle or market.title} ({market.ticker})",
+            f"Market: {market.subtitle or market.title} ({market.ticker}){why}",
             f"Rules: {market.rules_primary}",
             f"Closes: {market.close_time:%Y-%m-%d %H:%M} UTC, in "
             f"{minutes_until(market.close_time, now)} minute(s).",
@@ -696,6 +703,12 @@ def run_ask(
                         note=REJECT_NOTE if decision is ReviewDecision.REJECT else "",
                     )
                     decided = [f"Your decision: {decision.value}", *decision_lines(record)]
+                    if decision is not ReviewDecision.REJECT and record.exit in MOVED:
+                        decided.append(
+                            "The price moved while the proposal waited, and the agent does not "
+                            "chase a price: no order was placed. Run pmfa ask again for a fresh "
+                            "proposal."
+                        )
                     lines += decided
                     for line in decided:
                         say(line)
