@@ -15,7 +15,7 @@ needs: the last price; the price 15 minutes, 60 minutes and 24 hours earlier
 with the change; the high and low of the last hour and the last day; how much
 the price moves a minute, scaled to 5, 15, 30 and 60 minutes, with the odds a
 trendless walk at that rate gives for levels half, one and two such moves away
-(a first live trial put a price already above its strike at one chance in three
+(a first live trial put a price already above its strike well below even odds
 of staying there, on the strength of the day's news); and the closes at
 five-minute steps over the last hour. It uses the words a query about the market
 would (Bitcoin, BTC, price, U.S. dollars), since the default embedder matches

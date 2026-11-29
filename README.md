@@ -30,7 +30,7 @@ only orders go to Kalshi's demo exchange, which uses mock funds. It is not tradi
   own price, and the full pipeline scored worse than the market ([Results](#results)).
 - The paid runs' frozen data, rebuilt 2026-11-27: 7 settled events, 104 markets, 46 Fed and 10 BLS
   documents.
-- Model calls have cost $42.1031 in all, $0.0871 of it for three live runs of `pmfa ask`.
+- Model calls have cost $42.1342 in all, $0.1182 of it for four live runs of `pmfa ask`.
 - A read-only check of a live Kalshi demo account passed on 2026-11-27; no order was sent there.
 
 ## Project structure

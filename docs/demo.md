@@ -95,24 +95,26 @@ The folder is `runs/ask/<UTC time>-<market>/` (ignored by git):
 
 ## How long it takes and what it costs
 
-Three runs with a live key on 28 November 2026 took 38 to 48 seconds each: about 20 seconds to read
-the sources (Kalshi, Coinbase, the three feeds and the Federal Reserve listings, spaced two seconds
-apart per site) and 16 to 21 seconds in the four model calls, a query plan and a passage selection
-on Haiku 5.5 and one write-and-score pair on the fast path on Sonnet 5.5 at low effort. Each run
-cost about three cents ($0.027 to $0.030), inside the $2.00 per-episode cap, and the calls stayed
-well under the 90-second cap of a live episode. The first run on a fresh clone reads every feed in
-full and took about 45 seconds of reading in a check. The trace records each call's tokens, cost
-and time.
+Four runs with a live key, three on 28 November 2026 and one on 29 November, took 38 to 55 seconds
+each: 20 to 25 seconds to read the sources (Kalshi, Coinbase, the three feeds and the Federal
+Reserve listings, spaced two seconds apart per site) and 16 to 23 seconds in the four model calls,
+a query plan and a passage selection on Haiku 5.5 and one write-and-score pair on the fast path on
+Sonnet 5.5 at low effort. Each run cost about three cents ($0.027 to $0.031), inside the $2.00
+per-episode cap, and the calls stayed well under the 90-second cap of a live episode. The first
+run on a fresh clone reads every feed in full and took about 45 seconds of reading in a check. The
+trace records each call's tokens, cost and time.
 
 ## What to expect from the answer
 
 - **It is a weak forecaster on this market, and it shows.** In the first live run the Bitcoin
-  price was above the strike with 25 minutes left, and the agent still put YES at about one chance
-  in three, on the strength of the day's bearish news; the market had YES well above even odds.
-  Two runs a minute apart on one strike gave 72% and 50%. The fast path is two short calls at low
-  effort. After that run the price snapshot was given reference odds (what a trendless walk at the
-  measured rate gives for levels half, one and two typical moves away); whether that steadies the
-  answer has not been measured.
+  price was above the strike with 25 minutes left, and the agent still put YES well below even
+  odds, on the strength of the day's bearish news; the market had YES well above even odds. Two
+  runs a minute apart on one strike gave answers more than twenty points apart. The fast path is
+  two short calls at low effort. After those runs the price snapshot was given reference odds
+  (what a trendless walk at the measured rate gives for levels half, one and two typical moves
+  away). The one live run made since, on 29 November, showed the same lean: the price stood above
+  the strike with most of the hour left, and the agent still put YES below even odds. One run
+  measures nothing, but do not expect the reference odds to have cured it.
 - **Most runs end without an order**, and an approved proposal often places none. The proposal's
   limit is the offer price at the moment it was made, and on a market that moves every second the
   offer can be gone by the time you answer. The agent does not chase a price: it prints

@@ -23,7 +23,7 @@ The code is in [src/pmfa/evaluation/](../src/pmfa/evaluation/) and the backtest 
 | Measured | Four paid backtests and a one-point pilot (2026-11-27 and 2026-11-28) scored the market, three one-call baselines and the full pipeline, and ran the pipeline's trading simulation. No system forecast better than the market's price, and the full pipeline scored worse than the market (see [Results](#results)). The market's own score is published in full as the baseline. The other measured figures here, such as fill coverage, price staleness and build time, describe the data and the harness, not forecasting. |
 | Still not done | No evaluation on a sample large enough to separate skill from luck: the runs cover 7 settled events. No evaluation with evidence beyond the Federal Reserve and the BLS. No order on Kalshi's demo exchange. |
 | Sample episodes | Hand-made fixtures: the inputs are real, but every model record is fixed text written in advance with an AI coding assistant, not the output of the pipeline's roles. They show the pipeline working, not forecasting skill, and each one says so. |
-| Shadow mode | Exercised against recorded worlds in [tests/live/](../tests/live/). Three live runs of `pmfa ask KXBTCD` on 2026-11-28 ([decision 0047](decisions/0047-ask-one-market.md)) are the only shadow-mode episodes run with a live model: one episode each on Kalshi's hourly Bitcoin market, paper fills only, 4 model calls and 38 to 48 seconds each, $0.0871 for the three. They ended `rejected_by_human` (a proposal rejected in advance), `stale_price` (approved, but the offer at the limit was gone) and `no_edge`, and placed no paper order. They are a demonstration, not an evaluation. |
+| Shadow mode | Exercised against recorded worlds in [tests/live/](../tests/live/). Four live runs of `pmfa ask KXBTCD`, three on 2026-11-28 and one on 2026-11-29 ([decision 0047](decisions/0047-ask-one-market.md)), are the only shadow-mode episodes run with a live model: one episode each on Kalshi's hourly Bitcoin market, paper fills only, 4 model calls and 38 to 55 seconds each, $0.1182 for the four. They ended `rejected_by_human` twice (a proposal rejected in advance), `stale_price` (approved, but the offer at the limit was gone) and `no_edge`, and placed no paper order. They are a demonstration, not an evaluation. |
 | Demo executor | Built from Kalshi's documentation and tested against recorded and constructed responses. A read-only check against a live Kalshi demo account passed on 2026-11-27: signed requests, the balance and market data. No order has been placed on the demo exchange yet, and the exchange-side protections have not been exercised ([guardrails](guardrails.md#what-is-not-guaranteed)). |
 | Fees | The fee formula and rounding are tested on hand-computed cases and one worked example from Kalshi's fee-rounding documentation. The fee schedule PDF's own worked examples are not in the tests: the PDF sits behind a browser check. |
 
@@ -691,9 +691,9 @@ retry now covers an incomplete answer too (commit a8ebf42, before the third run)
 replayed with differences in their recorded model seconds; the seconds are now counted in whole
 milliseconds (129a77e, before the second pilot). And the report said "No order was placed" for a
 run without a trading pass (b7fc3a8). The first pilot's commit came before the one that forces the
-server-side refusal fallback off in every backtest (9f0d8da); the lead's notes record the fallback
-as off in every run, and the headline run found no cached answer served by a model other than the
-one assigned.
+server-side refusal fallback off in every backtest (9f0d8da); the pilot's settings had it off all
+the same, and its manifest records `refusal_fallback = "off"` and a clean tree. The headline run
+found no cached answer served by a model other than the one assigned.
 
 The second pilot, the first with a trading pass, exposed two more. It did not repeat the first: from
 the first scoring point with resolved forecasts (2026-08-05) on, the pipeline was asked different
