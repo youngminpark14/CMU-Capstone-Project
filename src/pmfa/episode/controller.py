@@ -1,32 +1,4 @@
-"""The episode controller: run an episode for a trigger and return its record.
-
-The same code runs in every mode; only the world behind the ports differs.
-``run`` goes to an exit, or to the review pause (status ``PENDING_REVIEW``,
-with the proposal and its card stored). ``resume`` applies a human review and
-``expire`` expires the pending proposal; both continue the paused thread from
-its checkpoint, which may have been written by another controller object (or
-process) over the same store and checkpoint files.
-
-An order whose outcome is unknown (sending raised an exchange error and the
-order could not be found) does not end its episode: the episode and its
-proposal are saved ``OUTCOME_UNKNOWN`` with no exit, and the thread waits in the
-``hold`` node. ``reconcile`` asks again: it resumes the thread into the
-``reconcile`` node, which looks the order up by its deterministic client order
-id (the store, then ``Executor.find_order``) and never sends. Found, the order
-is recorded and the episode ends by what the exchange did with it; the exchange
-lists none, the proposal is cancelled and the episode ends ``error``, nothing
-placed; the exchange cannot be asked, the episode stays ``OUTCOME_UNKNOWN`` and
-waits again. The halt flag does not stop a lookup, since a lookup sends nothing.
-
-An episode whose order may already be on the exchange is only ever reconciled,
-never sent again, by whichever call reaches it (``run``, ``resume``, ``expire``,
-``reconcile``): one saved ``OUTCOME_UNKNOWN``, and an unfinished one whose
-thread stopped (the process died, or an exception escaped) at ``execute``,
-``hold``, ``reconcile`` or ``record``. A thread stopped at ``execute`` is continued there
-marked ``continued``, so ``execute`` only looks the order up. The approval
-behind a stopped thread is stale, so it is never acted on again. Nothing looks
-for unfinished episodes on its own: a person names one to ``reconcile``.
-"""
+"""The episode controller: run an episode for a trigger and return its record."""
 
 from __future__ import annotations
 
@@ -51,16 +23,11 @@ if TYPE_CHECKING:
 
 
 class NotPaused(PmfaError):
-    """The episode's graph is not waiting where the call needs it: not for review
-    (``resume``, ``expire``), or, for an order whose outcome is unknown, no thread of it
-    is in this checkpointer (``reconcile``)."""
+    """The episode's graph is not paused where the call needs it."""
 
 
 def open_checkpointer(path: str | Path) -> SqliteSaver:
-    """A SQLite checkpointer for the live modes, where one process pauses and another resumes.
-
-    The caller owns it: close it with ``saver.conn.close()`` when done.
-    """
+    """A SQLite checkpointer at ``path`` for the live modes."""
     import sqlite3
 
     from langgraph.checkpoint.sqlite import SqliteSaver
@@ -79,7 +46,7 @@ def state_client(world: World) -> StateClient:
 
 
 class EpisodeController:
-    """Runs episodes over one world. Close it when done (it holds the state client)."""
+    """Runs episodes over one world."""
 
     def __init__(self, world: World, *, checkpointer: BaseCheckpointSaver[Any] | None = None):
         if checkpointer is None:
@@ -97,14 +64,7 @@ class EpisodeController:
     # ------------------------------------------------------------------ public
 
     def run(self, trigger: Trigger) -> EpisodeRecord:
-        """Run the episode for ``trigger`` to an exit or to the review pause.
-
-        The episode id is deterministic, so running a trigger that already has an
-        episode in the store returns that episode without running anything again,
-        unless its order may already be on the exchange: then it is only reconciled
-        (see the module docstring), or returned as stored when its thread is gone. Raises ``RunBudgetExhausted`` after recording the episode (exit
-        ``error``) when the run's dollar cap was reached: the caller must stop the run.
-        """
+        """Run the episode for ``trigger`` to an exit or to the review pause."""
         episode_id = episode_id_for(self.world.mode, trigger)
         existing = self.world.store.get_episode(episode_id)
         if existing is not None:
@@ -125,18 +85,7 @@ class EpisodeController:
         return self._invoke(episode_id, initial)
 
     def resume(self, episode_id: str, review: Review) -> EpisodeRecord:
-        """Apply a human review to a paused episode and run it to its exit.
-
-        The review is validated and recorded by the review queue first: an invalid
-        one (wrong proposal, a resize that does not shrink, a reject without a
-        reason code) raises and leaves the episode paused. A proposal that has
-        expired, by time or because the price passed its edge bound, ends the
-        episode ``expired`` whatever the review says. Resuming an episode that is
-        no longer paused returns its record and does nothing. An episode whose order
-        may already be on the exchange is only reconciled, whatever ``review`` says,
-        and the review is not recorded (see the module docstring). Raises
-        ``RunBudgetExhausted`` after recording, as ``run`` does.
-        """
+        """Apply a human review to a paused episode and run it to its exit."""
         from pmfa.execution.review import ReviewQueue
 
         stored = self._stored(episode_id)
@@ -171,7 +120,7 @@ class EpisodeController:
                 answer = {"kind": "review", "review": dump(recorded)}
         elif status is ProposalStatus.EXPIRED:
             answer = {"kind": "expired", "detail": "the proposal expired before the review"}
-        else:  # decided earlier, but the graph never resumed: act on it only if it is repeated
+        else:
             recorded_reviews = [
                 r for r in self.world.store.list_reviews() if r.proposal_id == proposal.proposal_id
             ]
@@ -180,7 +129,7 @@ class EpisodeController:
             earlier = recorded_reviews[-1]
             if (earlier.decision, earlier.contracts) == (review.decision, review.contracts):
                 answer = {"kind": "review", "review": dump(earlier)}
-            else:  # the human has changed their mind: send nothing
+            else:
                 answer = {
                     "kind": "expired",
                     "detail": f"the {earlier.decision.value} of {earlier.decided_at.isoformat()} "
@@ -189,11 +138,7 @@ class EpisodeController:
         return self._resume(episode_id, answer)
 
     def expire(self, episode_id: str) -> EpisodeRecord:
-        """Expire a paused episode's proposal: it ends ``expired`` and never executes.
-
-        An episode whose order may already be on the exchange is only reconciled (see
-        the module docstring): an expiry cannot unsend an order.
-        """
+        """Expire a paused episode's proposal: it ends ``expired`` and never executes."""
         from pmfa.execution.review import ReviewQueue
 
         stored = self._stored(episode_id)
@@ -211,15 +156,7 @@ class EpisodeController:
         )
 
     def reconcile(self, episode_id: str) -> EpisodeRecord:
-        """Ask the exchange again about an episode whose order may be on it. Sends nothing.
-
-        Returns the episode as it then stands: ``DONE``, or still ``OUTCOME_UNKNOWN``
-        when the exchange could not be asked. An episode whose process stopped after a
-        review and before sending (its thread waits at ``gate`` or ``review``) ends
-        ``expired``, since that approval is stale. Any other episode is returned unchanged.
-        Raises ``NotPaused`` when this checkpointer holds no thread for an
-        ``OUTCOME_UNKNOWN`` episode, and ``NotFound`` for an unknown id.
-        """
+        """Ask the exchange again about an episode whose order may be on it."""
         stored = self._stored(episode_id)
         config = self._config(episode_id)
         snapshot = self.graph.get_state(config)
@@ -233,7 +170,6 @@ class EpisodeController:
                 ("review",),
             )
         ):
-            # The process stopped after a review and before sending: the approval is stale.
             self.graph.update_state(
                 config,
                 {
@@ -250,7 +186,7 @@ class EpisodeController:
         return self._settle(stored)
 
     def in_doubt(self, episode_id: str) -> bool:
-        """True when the episode's order may already be on the exchange: it is then only reconciled."""
+        """True when the episode's order may already be on the exchange."""
         return self._in_doubt(self._stored(episode_id))
 
     def close(self) -> None:
@@ -276,16 +212,11 @@ class EpisodeController:
         if not result.get("__interrupt__") and record.status is EpisodeStatus.DONE:
             self.checkpointer.delete_thread(episode_id)
         if result.get("run_budget_exhausted"):
-            # The episode is recorded (exit error); the run must stop, so the caller hears it.
             raise RunBudgetExhausted(record.exit_detail)
         return record
 
     def _continue(self, episode_id: str) -> EpisodeRecord:
-        """Continue a thread stopped at ``execute``, marked so that it only reconciles.
-
-        The mark goes into the checkpoint, so a continuation that itself dies is
-        continued the same way.
-        """
+        """Continue a thread stopped at ``execute``, marked so that it only reconciles."""
         config = self._config(episode_id)
         self.graph.update_state(config, {"continued": True})
         if tuple(self.graph.get_state(config).next) != ("execute",):  # pragma: no cover
@@ -304,7 +235,7 @@ class EpisodeController:
         return stored
 
     def _in_doubt(self, stored: EpisodeRecord) -> bool:
-        """True when the episode's order may already be on the exchange, so it is only reconciled."""
+        """True when the episode's order may already be on the exchange."""
         if stored.status is EpisodeStatus.OUTCOME_UNKNOWN:
             return True
         if stored.status is EpisodeStatus.DONE:
@@ -313,13 +244,7 @@ class EpisodeController:
         return nxt in (("execute",), ("hold",), ("reconcile",), ("record",))
 
     def _settle(self, stored: EpisodeRecord) -> EpisodeRecord:
-        """Continue a thread whose order may be on the exchange, from wherever it stopped.
-
-        Nothing here can send an order: ``execute`` is entered only marked
-        ``continued`` (it then only looks the order up), ``hold`` only waits, and
-        ``reconcile`` and ``record`` never send. A thread at ``hold`` is resumed into
-        ``reconcile``.
-        """
+        """Continue a thread whose order may be on the exchange, from wherever it stopped."""
         episode_id = stored.episode_id
         nxt = tuple(self.graph.get_state(self._config(episode_id)).next)
         if nxt == ("execute",):
@@ -328,14 +253,13 @@ class EpisodeController:
             return self._resume(episode_id, {"kind": "reconcile"})
         if nxt in (("reconcile",), ("record",)):
             return self._invoke(episode_id, None)
-        # No second way to finish an episode without its thread: a person checks the exchange.
         coid = client_order_id(episode_id, stored.proposal) if stored.proposal else "unknown"
         raise NotPaused(
             f"episode {episode_id}'s order outcome is unknown and its checkpoint is missing, "
             f"so it cannot be reconciled here: look up client order id {coid} on the exchange"
         )
 
-    def _paused(self, episode_id: str):  # -> tuple[EpisodeRecord, Proposal]
+    def _paused(self, episode_id: str):
         stored = self._stored(episode_id)
         if stored.status is not EpisodeStatus.PENDING_REVIEW:
             return stored, stored.proposal

@@ -1,14 +1,4 @@
-"""``pmfa shadow`` and ``pmfa demo``: run the live modes in the foreground, once or in a loop.
-
-Each command first says what it will and will not do, then builds the world,
-runs one pass (``--once``, the default) or passes ``--interval`` seconds apart
-(``--loop``, until Ctrl-C), prints a short line per episode, says where
-pending proposals wait, and names any order whose outcome is unknown (the next
-pass, or ``pmfa reconcile``, asks again). A project error (an unreachable
-source or exchange) is printed as one line, never a traceback: inside a pass it
-is a note and the loop goes on; outside one the command exits 1. Imports happen
-inside the commands.
-"""
+"""``pmfa shadow`` and ``pmfa demo``: run the live modes in the foreground, once or in a loop."""
 
 from __future__ import annotations
 
@@ -38,7 +28,7 @@ DEMO_BANNER = (
 
 
 def _choose(once: bool, loop: bool) -> bool:
-    """True for a loop. ``--once`` is the default; both together is an error."""
+    """True for a loop."""
     if once and loop:
         raise typer.BadParameter("choose one of --once and --loop", param_hint="--loop")
     return loop
@@ -92,7 +82,6 @@ def _run(mode: RunMode, *, loop: bool, interval: float, review: bool) -> None:
         typer.echo(f"cannot start {mode.value} mode: {exc}", err=True)
         raise typer.Exit(2) from None
     except PmfaError as exc:
-        # A source or the exchange failed outside a pass (a failed pass is a note instead).
         typer.echo(f"{mode.value} mode stopped: {exc}", err=True)
         raise typer.Exit(1) from None
 

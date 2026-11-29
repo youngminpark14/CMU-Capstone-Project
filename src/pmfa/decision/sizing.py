@@ -1,11 +1,4 @@
-"""Shrinkage, edge, and size for one event.
-
-Sizing picks the one market-and-side with the best fee-adjusted edge among
-those that meet the liquidity floor and are not blocklisted, computes a
-quarter-Kelly target, and proposes the difference from the current holding. Everything is decimal; the
-only floats are the forecast probabilities and confidence handed in, which
-are converted through ``str`` so they round-trip exactly as written.
-"""
+"""Shrinkage, edge, and size for one event."""
 
 from __future__ import annotations
 
@@ -61,11 +54,7 @@ def edge_bound(
     multiplier: Decimal,
     min_edge: Decimal,
 ) -> Decimal | None:
-    """The highest valid tick on ``side`` at which the edge is still at least ``min_edge``.
-
-    The edge falls strictly as the price rises (the fee's slope is far below 1),
-    so a binary search over the ticks finds the last one that qualifies.
-    """
+    """The highest valid tick on ``side`` at which the edge is still at least ``min_edge``."""
     ticks = valid_ticks(market, side)
     lo, hi = 0, len(ticks)
     while lo < hi:
@@ -93,11 +82,7 @@ def _level_for(levels: Sequence[BookLevel], contracts: int) -> BookLevel | None:
 
 
 def _blocked(inputs: SizingInputs, config: Config) -> Callable[[Market], bool]:
-    """Whether a market's ticker, event, or series is on the blocklist.
-
-    Sizing skips these so a blocked market with the best edge does not take the
-    proposal from the event's tradable ones; the gate still re-verifies.
-    """
+    """Whether a market's ticker, event, or series is on the blocklist."""
     blocklist = set(config.follow.blocklist)
     whole_event = inputs.series.ticker in blocklist or inputs.event_ticker in blocklist
     return lambda m: whole_event or m.ticker in blocklist or m.event_ticker in blocklist
@@ -149,11 +134,7 @@ def _candidates(inputs: SizingInputs, config: Config) -> list[Candidate]:
 def kelly_contracts(
     p_side: Decimal, price: Decimal, fee_per_contract: Decimal, scale: Decimal
 ) -> int:
-    """Whole contracts for ``scale`` (Kelly fraction x confidence x bankroll) of full Kelly.
-
-    Full Kelly on a binary contract bought at fee-inclusive cost ``c`` is
-    ``(p - c) / (1 - c)`` of bankroll; dividing the dollars by ``c`` gives contracts.
-    """
+    """Whole contracts for ``scale`` (Kelly fraction x confidence x bankroll) of full Kelly."""
     c = price + fee_per_contract
     if c <= ZERO or c >= ONE or p_side <= c or scale <= ZERO:
         return 0
@@ -162,10 +143,7 @@ def kelly_contracts(
 
 
 def size_event(inputs: SizingInputs, config: Config) -> SizingDecision:
-    """Size one event: a ``Proposal``, or no trade with a reason.
-
-    Raises ``UnknownFeeType`` when the series' fee type cannot be priced.
-    """
+    """Size one event: a ``Proposal``, or no trade with a reason."""
     fee_type, multiplier = inputs.series.fee_type, inputs.series.fee_multiplier
     fee_rate(fee_type)  # refuse an unknown fee type before anything else
     min_edge = config.sizing.min_edge
@@ -178,7 +156,7 @@ def size_event(inputs: SizingInputs, config: Config) -> SizingDecision:
         return SizingDecision(
             reason=BLOCKED if all_blocked else NO_LIQUIDITY, candidates=candidates
         )
-    # Best edge first; ties go to the lower ticker, then YES, so the choice is deterministic.
+    # Best edge first; ties go to the lower ticker, then YES.
     best = min(eligible, key=lambda c: (-c.edge, c.market_ticker, c.side is Side.NO))
     if best.edge < min_edge:
         return SizingDecision(reason=NO_EDGE, best=best, candidates=candidates)
@@ -195,8 +173,6 @@ def size_event(inputs: SizingInputs, config: Config) -> SizingDecision:
     position = _position_in(inputs.positions, market.ticker)
     held_same = position.contracts if position and position.side is side else 0
     held_opposite = position.contracts if position and position.side is not side else 0
-    # An opposite holding is covered even when the target floors to zero: the
-    # other side has the better edge, so the order is at least the holding.
     if held_opposite == 0 and target <= held_same:
         return SizingDecision(reason=AT_TARGET, best=best, candidates=candidates)
     wanted = target - held_same + held_opposite
@@ -229,8 +205,7 @@ def size_event(inputs: SizingInputs, config: Config) -> SizingDecision:
         edge = p_side - limit - order_fee / contracts
         if edge < min_edge:
             continue
-        # Dollars at cost in this market afterwards. Netted contracts leave the
-        # book; the remaining old ones keep their cost basis; new ones cost the limit.
+        # Dollars at cost in this market after the order.
         netted = min(contracts, held_opposite)
         if position is not None and held_opposite:
             residual = (held_opposite - netted) * position.avg_price
@@ -266,7 +241,7 @@ def _proposal(
     after = before + (contracts if side is Side.YES else -contracts)
     forecast_yes = inputs.forecast_yes[best.market_ticker]
     mid = book.mid_yes()
-    assert mid is not None  # candidates only come from two-sided books
+    assert mid is not None
     return Proposal(
         proposal_id=stable_id(
             "proposal", inputs.episode_id, best.market_ticker, side.value, contracts, limit
@@ -306,11 +281,7 @@ def summarize(decision: SizingDecision) -> SizingSummary:
 
 
 def size_fn(inputs: SizingInputs, config: Config) -> Callable[[Forecast], SizingSummary]:
-    """A callback for the forecast search: what sizing would trade for a given forecast.
-
-    ``inputs`` carries the prices, holdings and bankroll; each call replaces its
-    per-market probabilities and confidence with the forecast's.
-    """
+    """A callback for the forecast search: what sizing would trade for a given forecast."""
 
     def summary(forecast: Forecast) -> SizingSummary:
         trial = inputs.model_copy(

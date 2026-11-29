@@ -1,9 +1,4 @@
-"""The demo executor, against responses constructed from Kalshi's OpenAPI schemas.
-
-No demo credentials exist, so every private-endpoint response here is a
-``constructed_*`` fixture: built by hand from the documented schemas and
-labelled as such in the file.
-"""
+"""The demo executor, against responses constructed from Kalshi's OpenAPI schemas."""
 
 from __future__ import annotations
 
@@ -356,7 +351,7 @@ def test_cancel_all_still_cancels_when_the_count_cannot_be_read() -> None:
     assert len(fake.sent("DELETE", ORDERS)) == 1
 
 
-# -- review fixes: distinct rejection ids, a failed fills read, the halt flag
+# -- rejection ids, a failed fills read, the halt flag
 
 
 def test_rejected_orders_get_distinct_deterministic_order_ids() -> None:
@@ -368,7 +363,7 @@ def test_rejected_orders_get_distinct_deterministic_order_ids() -> None:
     assert first.status is second.status is OrderStatus.REJECTED
     assert first.order_id and second.order_id
     assert first.order_id != second.order_id
-    assert again.order_id == first.order_id  # deterministic: the same intent, the same key
+    assert again.order_id == first.order_id
     invalid = ex.place(intent(limit="1.00").model_copy(update={"client_order_id": "ord-bad"}))
     assert invalid.order_id not in {"", first.order_id, second.order_id}
 
@@ -418,8 +413,7 @@ def test_the_halt_flag_is_read_again_right_before_the_order_is_sent() -> None:
     reads: list[int] = []
 
     def halt_check() -> HaltState:
-        # Clear at the first read, set by the time the order would be sent (as `pmfa halt`
-        # from another terminal would while the order group is being looked up).
+        # Clear at the first read, set by the time the order would be sent.
         reads.append(1)
         return HaltState(halted=len(reads) > 1, reason="manual")
 
@@ -446,7 +440,6 @@ def test_repeated_demo_rejections_trip_the_fill_failure_halt() -> None:
     ex = executor(trading_fake(rejected))
     store = SqliteStore(MEMORY)
     for i in range(10):
-        # Saved as the pipeline saves every rejection that is not a halt.
         store.save_order(ex.place(intent().model_copy(update={"client_order_id": f"cid-{i}"})))
     assert len(store.list_orders()) == 10
     found = stop_reasons(store, config(), clock(), RecordedEvidence(world_file()))
@@ -481,8 +474,6 @@ def test_find_order_looks_an_order_up_by_its_client_order_id_without_placing() -
     ids=["503", "500", "404"],
 )
 def test_find_order_raises_when_the_order_list_cannot_be_read(reply) -> None:
-    # None would read as "the exchange has no such order": a continued episode would then
-    # cancel its proposal as never sent, when whether it was sent is unknown.
     fake = FakeKalshi()
     fake.add("GET", "/portfolio/orders", reply, ticker=TICKER)
     ex = executor(fake)
@@ -498,8 +489,6 @@ def test_find_order_is_none_only_when_the_exchange_lists_no_such_order() -> None
 
 
 def test_an_unknown_outcome_whose_lookup_fails_raises_instead_of_rejecting() -> None:
-    # A rejection would be stored and its proposal cancelled while the order may stand;
-    # raising sends the caller down its "outcome unknown" path instead.
     fake = trading_fake((500, {"error": {"code": "internal_server_error"}}))
     fake.add("GET", "/portfolio/orders", (503, {"error": {"code": "service_unavailable"}}))
     with pytest.raises(ExchangeError, match="outcome unknown and the order lookup failed") as err:
@@ -511,7 +500,6 @@ def test_an_unknown_outcome_whose_lookup_fails_raises_instead_of_rejecting() -> 
 
 
 def test_a_duplicate_client_order_id_whose_lookup_fails_raises_instead_of_rejecting() -> None:
-    # The exchange says the order stands; with its fills unknown, a rejection would be false.
     fake = trading_fake("constructed_order_already_exists_409")
     fake.add("GET", "/portfolio/orders", (503, {"error": {"code": "service_unavailable"}}))
     with pytest.raises(ExchangeError, match="order lookup failed") as err:
@@ -523,7 +511,6 @@ def test_a_duplicate_client_order_id_whose_lookup_fails_raises_instead_of_reject
 
 
 def test_an_unknown_outcome_whose_lookup_answers_with_no_order_is_rejected() -> None:
-    # Here the exchange did answer, and lists no order with this client order id.
     fake = trading_fake((503, {"error": {"code": "service_unavailable"}}))
     fake.add("GET", "/portfolio/orders", (200, {"orders": [], "cursor": ""}), ticker=TICKER)
     result = executor(fake).place(intent())
@@ -552,8 +539,7 @@ def test_mark_values_positions_at_their_own_sides_bid_and_records_the_point() ->
     points: list[tuple[object, Decimal]] = []
     ex = executor(fake)
     ex.equity_sink = lambda at, equity: points.append((at, equity))
-    # Cash 995.25; 4 NO on H0 at its best NO bid 0.95 (cost 3.81); 2 YES on C25 with no
-    # book, so at cost 0.46. At cost the equity would be 999.52.
+    # Cash 995.25, 4 NO on H0 at its 0.95 NO bid, 2 YES on C25 (no book) at cost 0.46.
     equity = ex.mark()
     assert equity == Decimal("995.25") + 4 * Decimal("0.95") + Decimal("0.46")
     assert ex.balance().equity == Decimal("999.5200")

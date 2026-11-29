@@ -64,7 +64,7 @@ def book(
     yes_bids: list[tuple[str, str]] = (("0.48", "100"),),
     no_bids: list[tuple[str, str]] = (("0.50", "100"),),
 ) -> OrderBook:
-    """Bids best first. YES asks are ``1 - no bid``; NO asks are ``1 - yes bid``."""
+    """Bids best first."""
     return OrderBook(
         ticker=ticker,
         as_of=NOW,

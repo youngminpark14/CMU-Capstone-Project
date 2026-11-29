@@ -1,4 +1,4 @@
-"""Shared helpers for the evidence tests: recorded pages and a fetcher that never touches the network."""
+"""Evidence test helpers: recorded pages and a fetcher that never touches the network."""
 
 from __future__ import annotations
 
@@ -17,7 +17,7 @@ def fixture_text(name: str) -> str:
 
 
 class FakeFetcher:
-    """A Fetcher over a dict of url -> text. A missing url is a 404; ``refused`` hosts answer 403."""
+    """A Fetcher over a dict of url -> text."""
 
     def __init__(self, pages: dict[str, str], refused: tuple[str, ...] = ()) -> None:
         self.pages = pages

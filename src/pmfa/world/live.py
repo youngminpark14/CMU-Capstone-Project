@@ -1,37 +1,4 @@
-"""World builders for the live modes: shadow (live data, simulated fills) and demo (Kalshi's demo exchange).
-
-What sits behind each port, per the spec's modes table:
-
-    port        shadow                                   demo
-    exchange    production market data, read-only        Kalshi demo exchange
-    executor    paper fills against the live book        DemoExecutor: real orders, mock funds
-    evidence    live feeds, stored in the live corpus    the same
-    knowledge   persistent Chroma under the index dir    the same
-    models      gateway: live, seconds cap, cassettes    the same
-    review      fill_tagged (pause with ``review``)      pause, always
-
-Safety properties, each checked by a test:
-
-- **Shadow cannot trade.** Its exchange is ``ProductionExchange``: no order
-  methods, an unsigned client, and no credential is read to build it. Orders go
-  to the paper executor, which only writes to the state store.
-- **Demo never falls back to production.** It needs the demo credentials (the
-  variables named in ``config.kalshi``) and the demo host; without either it
-  refuses to build, naming what is missing. Every order needs a human, and
-  the executor reads the halt flag again right before it sends one.
-- **No tracing service.** Both builders switch LangSmith and LangChain tracing
-  off for the process, so an inherited environment variable cannot send prompts
-  anywhere. No builder logs or prints a secret.
-
-The two modes keep separate state files (``live_paths``): paper fills and the
-demo subaccount's real fills never share one portfolio, and a halt flag or a
-review in one mode's database applies to that mode only. ``pmfa halt`` without
-``--mode`` therefore sets the flag in both databases.
-
-The documents the live modes poll go to their own corpus (``live_corpus_dir``),
-never to the frozen corpus a backtest reads: a live poll must not change the
-next backtest.
-"""
+"""World builders for the live modes: shadow (simulated fills) and demo (Kalshi's demo exchange)."""
 
 from __future__ import annotations
 
@@ -71,12 +38,7 @@ def disable_tracing(environ: MutableMapping[str, str] | None = None) -> None:
 
 
 def live_paths(config: Config, mode: RunMode) -> tuple[Path, Path]:
-    """The state database and the checkpoint database of a live mode.
-
-    Shadow uses ``config.paths.state_db()`` and ``checkpoint_db()``. Demo keeps
-    its own pair next to them (``demo-state.sqlite``, ``demo-checkpoints.sqlite``),
-    so the demo subaccount's fills never enter the shadow paper account.
-    """
+    """The state database and the checkpoint database of a live mode."""
     mode = RunMode(mode)
     if mode is RunMode.SHADOW:
         return config.paths.state_db(), config.paths.checkpoint_db()
@@ -87,12 +49,7 @@ def live_paths(config: Config, mode: RunMode) -> tuple[Path, Path]:
 
 
 def live_corpus_dir(config: Config) -> Path:
-    """Where the live modes store the documents they poll: ``live-corpus`` under the data directory.
-
-    Not ``paths.corpus_dir()``: that is the frozen backtest corpus, and a live
-    document written there would become a news trigger in the next backtest and
-    change its digest. Shadow and demo share this store, as they share the index.
-    """
+    """Where the live modes store the documents they poll: ``live-corpus`` in the data directory."""
     return Path(config.paths.data_dir) / "live-corpus"
 
 
@@ -103,25 +60,21 @@ def cassette_dir(config: Config, mode: RunMode) -> Path:
 
 @dataclass(frozen=True)
 class LiveWorld(World):
-    """A live ``World`` that owns open resources (database, index, HTTP clients). Close it."""
+    """A live ``World`` that owns open resources (database, index, HTTP clients)."""
 
     state_db: Path
     checkpoint_db: Path
     closers: tuple[Callable[[], None], ...] = ()
 
     def close(self) -> None:
-        """Close what the builder opened, newest first. A failing close does not stop the rest."""
+        """Close what the builder opened, newest first."""
         for close in reversed(self.closers):
             with contextlib.suppress(Exception):
                 close()
 
 
 def live_models(config: Config, mode: RunMode) -> Models:
-    """The gateway for a live mode: per-episode seconds cap on, cassettes recorded, no cache.
-
-    The Anthropic key is read from the environment when the first call is made,
-    not here, so building a world needs no key.
-    """
+    """The gateway for a live mode: per-episode seconds cap on, cassettes recorded, no cache."""
     from pmfa.models.cassette import CassetteRecorder
     from pmfa.models.gateway import Gateway
 
@@ -155,12 +108,7 @@ def _common(
 def build_shadow_world(
     config: Config, *, models: Models | None = None, review: bool = False
 ) -> LiveWorld:
-    """Shadow mode: live production prices, read-only; paper fills against the live book.
-
-    ``review`` pauses approve-tier proposals for a human (``ReviewPolicy.PAUSE``);
-    without it they are filled on paper and tagged (``FILL_TAGGED``). ``models``
-    replaces the live gateway (tests and plumbing checks).
-    """
+    """Shadow mode: live production prices, read-only; paper fills against the live book."""
     from pmfa.execution.paper import PaperExecutor
     from pmfa.world.clocks import SystemClock
     from pmfa.world.kalshi.production import production_exchange
@@ -199,12 +147,7 @@ def build_shadow_world(
 
 
 def build_demo_world(config: Config, *, models: Models | None = None) -> LiveWorld:
-    """Demo mode: Kalshi's demo exchange for data and orders, mock funds, a human approves every order.
-
-    Raises ``ConfigError`` when ``config.kalshi.demo_base_url`` is not a demo
-    host, or when the demo credentials are not set (the message names the
-    variables, never a value). There is no fallback to any other host.
-    """
+    """Demo mode: Kalshi's demo exchange for data and orders, mock funds, every order approved."""
     from pmfa.world.clocks import SystemClock
     from pmfa.world.kalshi.demo import (
         DEMO_HOSTS,
@@ -225,8 +168,6 @@ def build_demo_world(config: Config, *, models: Models | None = None) -> LiveWor
     try:
         executor = demo_executor(config, clock)
     except ConfigError as exc:
-        # With nothing set, the inner message only repeats the variable names. A partial
-        # or unreadable credential (only the key id set, say) gets its own detail.
         detail = "" if str(exc) == no_credentials_message(config) else f" ({exc})"
         raise ConfigError(
             f"demo mode needs the demo API credentials in the environment: {cfg.demo_key_id_env}, "
@@ -236,8 +177,6 @@ def build_demo_world(config: Config, *, models: Models | None = None) -> LiveWor
         stack.callback(executor.client.close)
         stack.callback(executor.data.client.close)
         store, evidence, knowledge = _common(config, mode, clock, stack)
-        # The executor reads the persisted halt flag again right before each order is
-        # sent, and records its marked equity points in this mode's store.
         executor.halt_check = store.get_halt
         executor.equity_sink = store.record_equity
         state_db, checkpoint_db = live_paths(config, mode)
@@ -262,7 +201,7 @@ def build_demo_world(config: Config, *, models: Models | None = None) -> LiveWor
 def build_live_world(
     mode: RunMode, config: Config, *, models: Models | None = None, review: bool = False
 ) -> LiveWorld:
-    """The world of a live mode. ``review`` only matters for shadow (demo always pauses)."""
+    """The world of a live mode."""
     mode = RunMode(mode)
     if mode is RunMode.SHADOW:
         return build_shadow_world(config, models=models, review=review)

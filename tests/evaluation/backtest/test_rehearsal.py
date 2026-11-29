@@ -40,7 +40,7 @@ def test_a_rehearsal_runs_every_system_saves_traces_that_replay_and_says_it_is_n
     assert manifest.status == "complete"
     assert manifest.systems == dict.fromkeys(script.ALL_SYSTEMS, "run")
     assert not manifest.progress.points_not_run and not manifest.progress.triggers_not_run
-    # What was decided: every fixed answer was accepted, forecasts were made, orders were sent.
+    # Every fixed answer was accepted, forecasts were made, orders were sent.
     episodes = json.loads((run_dir / METRICS_FILE).read_text(encoding="utf-8"))["episodes"]
     assert set(episodes) == {"scoring", "trading"}
     for tally in episodes.values():
@@ -68,7 +68,7 @@ def test_a_rehearsal_runs_every_system_saves_traces_that_replay_and_says_it_is_n
 def test_a_rehearsal_whose_fixed_answers_are_refused_does_not_pass(
     data_config: Config, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """A run can complete, and its traces replay, while no forecast was ever made."""
+    """A rehearsal whose fixed thoughts are all refused reports a failure."""
     script = load_script()
     generate = script._generate
 
@@ -87,7 +87,7 @@ def test_a_rehearsal_whose_fixed_answers_are_refused_does_not_pass(
     monkeypatch.setattr(script, "_generate", names_an_option_that_does_not_exist)
     passed, lines = script.rehearse(data_config, tmp_path / "run")
     assert not passed and lines[-1].startswith("REHEARSAL FAILED")
-    assert read_manifest(tmp_path / "run").status == "complete"  # the weak signal still looks fine
+    assert read_manifest(tmp_path / "run").status == "complete"
     problems = [line for line in lines if line.startswith("PROBLEM: ")]
     assert problems and all("rules_mismatch" in p for p in problems)
 

@@ -1,4 +1,4 @@
-"""The read-only data adapter at the Exchange port: live plus historical merges, candles, liquidity."""
+"""The read-only Kalshi data adapter: live and historical merges, candles, liquidity."""
 
 from __future__ import annotations
 
@@ -168,8 +168,8 @@ def test_archived_market_candles_come_from_the_historical_endpoint() -> None:
     assert len(candles) == 7
     assert candles[0].price is not None and candles[0].price.close == Decimal("0.1200")
     adapter.get_candles(ticker, start=start, end=end, interval_minutes=60)
-    assert len(fake.sent("GET", "/historical/cutoff")) == 1  # cached
-    assert len(fake.sent("GET", f"/historical/markets/{ticker}")) == 1  # routing remembered
+    assert len(fake.sent("GET", "/historical/cutoff")) == 1
+    assert len(fake.sent("GET", f"/historical/markets/{ticker}")) == 1
 
 
 def test_long_ranges_are_chunked_to_5000_periods_and_clamped_to_the_clock() -> None:
@@ -194,7 +194,7 @@ def test_long_ranges_are_chunked_to_5000_periods_and_clamped_to_the_clock() -> N
         assert interval == 1
         assert (b - (a - 1)) // 60 <= 5000
         if nxt is not None:
-            assert nxt[0] == b + 1  # contiguous, no overlap
+            assert nxt[0] == b + 1
 
 
 def test_a_moved_cutoff_switches_to_the_historical_endpoint_once() -> None:
@@ -249,7 +249,7 @@ def test_order_book_and_liquidity_near_the_touch() -> None:
 
 def test_iter_series_events_merges_both_sides_within_the_window() -> None:
     _, sep = fixture("event_26SEP")
-    jun = copy.deepcopy(sep)  # the 26SEP event object, renamed: the live list omits 26JUN here
+    jun = copy.deepcopy(sep)  # the 26SEP event object, renamed to 26JUN
     jun["event"]["event_ticker"] = "KXFEDDECISION-26JUN"
     fake = FakeKalshi()
     fake.add("GET", "/events", "events_window")

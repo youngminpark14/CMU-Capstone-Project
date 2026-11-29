@@ -1,14 +1,4 @@
-"""Aggregation: from the scored tree to one forecast for every market of the event.
-
-The forecast is made of every scored scenario that has no scored children:
-frozen ones, leaves, and expanded ones whose expansion produced nothing. Frozen
-scenarios stay in with their probability and last outcome distribution;
-dropping them would renormalise the forecast toward the likeliest path.
-
-A market's probability is ``sum(path mass * scenario probability for the
-market) / total mass``. Coverage is that total mass; whatever the critic left
-unassigned among siblings is unexplored mass and lowers it.
-"""
+"""Aggregation: from the scored tree to one forecast for every market of the event."""
 
 from __future__ import annotations
 
@@ -30,8 +20,7 @@ SCORED_STATUSES = frozenset(
 def confidence(
     coverage: float, n_origins: int, *, full_origins: int, budget_exhausted: bool
 ) -> float:
-    """Forecast confidence: coverage x min(1, independent origins / full_origins), halved when
-    the budget ran out. It can only reduce size."""
+    """Coverage x min(1, origins / full_origins), halved when the budget ran out."""
     origin_factor = min(1.0, n_origins / full_origins) if full_origins > 0 else 1.0
     value = max(0.0, min(1.0, coverage)) * origin_factor
     return value / 2.0 if budget_exhausted else value
@@ -40,7 +29,7 @@ def confidence(
 def counted_nodes(
     nodes: Iterable[TreeNode], exclude: frozenset[str] = frozenset()
 ) -> list[TreeNode]:
-    """The scenarios that make up the forecast, minus ``exclude`` (and nothing else changes)."""
+    """The scenarios that make up the forecast, minus ``exclude``."""
     nodes = list(nodes)
     scored = [n for n in nodes if n.status in SCORED_STATUSES]
     has_scored_child = {n.parent_id for n in scored if n.parent_id is not None}

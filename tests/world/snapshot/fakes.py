@@ -1,16 +1,4 @@
-"""A small invented exchange for the snapshot tests: two Fed-style events, a handful of candles.
-
-Times are chosen so every as-of rule has a case on both sides of it:
-
-- ``26JUL`` (markets A and B) opens 2026-06-15, closes 2026-07-29 18:00 and
-  settles 18:10 with A = YES.
-- ``26AUG`` opens later: market C on 2026-07-25, market D (a strike added
-  later) on 2026-08-01; it closes 2026-08-10 and is not settled.
-- Markets B and C have one candle of each interval on 2026-07-26, D on
-  2026-08-01 (after it opens).
-- Market A has one-minute candles at 12:01, 12:02, 12:30 and 12:40 on
-  2026-07-20 and hourly candles ending 12:00 and 13:00 that day.
-"""
+"""A small invented exchange for the snapshot tests: two Fed-style events, a handful of candles."""
 
 from __future__ import annotations
 
@@ -244,14 +232,14 @@ class Interrupted(RuntimeError):
 
 @dataclass
 class FakeExchange:
-    """The reading methods of ``KalshiData`` over the invented data above."""
+    """The reading methods of ``KalshiData`` over the invented data."""
 
     fail_after: int | None = None
     """Raise :class:`Interrupted` on this many-plus-one-th candle request."""
     candle_calls: list[tuple[str, int, datetime, datetime]] = field(default_factory=list)
     event_calls: list[tuple[str, datetime, datetime]] = field(default_factory=list)
     listed_without_markets: list[str] = field(default_factory=list)
-    """Event tickers the fake lists with no markets, as the real adapter would drop them."""
+    """Event tickers the fake lists with no markets, reported as dropped."""
 
     def historical_cutoff(self) -> HistoricalCutoff:
         return HistoricalCutoff(market_settled_ts=utc(2026, 9, 26))

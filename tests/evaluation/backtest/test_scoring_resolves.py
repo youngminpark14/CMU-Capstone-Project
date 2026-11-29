@@ -1,12 +1,4 @@
-"""The scoring pass settles outcomes before each scoring point, as the trading pass does.
-
-The tiny world's Fed event settles on Aug 20, between the CPI event's seven-day
-point (Aug 18) and its three-day point (Aug 22). So the pipeline's CPI episodes
-at three days and one day before close can see the Fed forecasts' outcomes, and
-every earlier episode sees none. The boundary tests move the Fed settlement to
-one second before the CPI three-day point's as-of time, onto it, and one second
-after it.
-"""
+"""The scoring pass settles outcomes before each scoring point."""
 
 from __future__ import annotations
 
@@ -177,7 +169,7 @@ def test_the_scoring_pass_settles_the_paper_account_at_the_first_point_after_set
         traded = {o.market_ticker for o in store.list_orders() if o.filled_contracts}
     fed_traded = {t for t in traded if t.startswith(FED)}
     assert fed_traded and fed_traded <= settled
-    assert CPI_3D in scored.equity_times()  # the settlement was marked at that point
+    assert CPI_3D in scored.equity_times()
 
 
 def test_every_saved_scoring_trace_replays_including_one_after_a_settlement(
@@ -216,13 +208,7 @@ def test_every_saved_scoring_trace_replays_including_one_after_a_settlement(
 def test_a_result_settled_near_a_point_reaches_the_account_and_the_critic_as_the_ports_allow(
     tmp_path: Path, offset: timedelta, resolved_at: datetime, critic_at_3d: bool
 ) -> None:
-    """The Fed settles one second before, at, or one second after the CPI three-day point.
-
-    The resolver writes back what the exchange shows at the point (settled at
-    or before it), so the paper account settles it there. The Critic's examples
-    and the calibration stop count only results resolved before the point, so
-    one settled at the point reaches them at the next point, two days later.
-    """
+    """The Fed settles one second before, at, or one second after the CPI three-day point."""
     config = _config(tmp_path, strict_calibration=True)
     _build(config, fed_settles_at=CPI_3D + offset)
     run = _score(config, tmp_path / "run")

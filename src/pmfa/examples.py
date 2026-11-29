@@ -1,21 +1,4 @@
-"""The committed sample episodes: finding them, replaying them, and checking them.
-
-Shared by ``pmfa replay``, ``scripts/build_examples.py`` and the tests. An
-example is a directory under ``examples/episodes/`` (an installed wheel carries
-a copy at ``pmfa/_examples/episodes``) laid out by
-``pmfa.world.recording.save_example``::
-
-    world.json               the inputs: trigger, event snapshot, books, documents
-    cassette.json            the model records that replay it
-    expected/episode.json    the outputs: trace, forecast, decision, orders
-    expected/review_card.json  when a human review happened
-    README.md
-
-``replay`` runs one offline: the recorded world, a strict ``CassettePlayer``
-(any model input that differs from the recording stops it with
-``CassetteMiss``), the episode controller, and the file's scripted human
-review when it has one. Nothing here needs an account, a key or the network.
-"""
+"""The committed sample episodes: finding them, replaying them, and checking them."""
 
 from __future__ import annotations
 
@@ -61,18 +44,11 @@ NO_CHECKOUT_HINT = (
     "here. Pass the path of an example directory or world file, or run `pmfa replay` from a "
     "clone of the repository."
 )
-"""Said when no examples directory is found (an install that left out the packaged copy)."""
+"""Said when no examples directory is found."""
 
 
 def examples_root() -> Path:
-    """Where the sample episodes are: the repository's copy when there is one, else the package's.
-
-    Looked for in order: ``examples/episodes`` in the working directory, then in
-    the source checkout this module was imported from, then the copy an
-    installed wheel carries at ``pmfa/_examples/episodes``. When none exists the
-    last is returned (it does not exist), and callers say so with
-    :data:`NO_CHECKOUT_HINT`.
-    """
+    """The sample episodes directory: the repository's copy if present, else the package's."""
     here = Path.cwd() / "examples" / "episodes"
     if here.is_dir():
         return here
@@ -92,7 +68,7 @@ def list_examples(root: Path | None = None) -> list[Path]:
 
 @dataclass(frozen=True)
 class ExamplePaths:
-    """Where an example's files are. ``directory`` is ``None`` for a bare world file."""
+    """Where an example's files are."""
 
     world: Path
     cassette: Path
@@ -145,7 +121,7 @@ def load_cassette(path: Path) -> Cassette:
 
 
 def review_policy(file: RecordedWorldFile) -> ReviewPolicy:
-    """Pause for the file's scripted review when it has one; else fill approve-tier trades tagged."""
+    """Pause for the file's scripted review if it has one, else fill approve-tier trades tagged."""
     return ReviewPolicy.PAUSE if file.review is not None else ReviewPolicy.FILL_TAGGED
 
 
@@ -159,11 +135,7 @@ class EpisodeRun:
 
 
 def run_on_world(world: World, file: RecordedWorldFile) -> EpisodeRun:
-    """Run the file's trigger on ``world``, applying its scripted review when the episode pauses.
-
-    The review arrives ``after_seconds`` after the pause on the world's
-    simulated clock; one that arrives after the proposal's expiry expires it.
-    """
+    """Run the file's trigger on ``world``, applying its scripted review when the episode pauses."""
     from pmfa.episode import EpisodeController
 
     with EpisodeController(world) as controller:
@@ -231,14 +203,7 @@ def replay(path: str | Path) -> ReplayResult:
 
 
 def check(result: ReplayResult) -> list[str]:
-    """Differences between a replay and its example's ``expected/`` files; empty when it matches.
-
-    Whole records are compared, with one field normalised: each model call's
-    ``call.source`` (``live``, ``cache``, ``scripted`` or ``cassette``) says where
-    that run's answer came from, so a replay always reads ``cassette`` while the
-    run that was recorded does not. Nothing else is volatile: the world runs on a
-    simulated clock and every id is derived from its inputs.
-    """
+    """Differences between a replay and its example's ``expected/`` files; empty when it matches."""
     paths = result.paths
     if paths is None or paths.directory is None:
         return ["no expected/ directory to compare with"]
@@ -275,7 +240,7 @@ def check(result: ReplayResult) -> list[str]:
 
 
 def _without_call_source(data: dict[str, Any]) -> dict[str, Any]:
-    """An episode record as JSON with each trace step's ``call.source`` removed (see ``check``)."""
+    """An episode record as JSON with each trace step's ``call.source`` removed."""
     for step in data.get("trace", []):
         call = step.get("call") if isinstance(step, dict) else None
         if isinstance(call, dict):

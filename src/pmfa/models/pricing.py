@@ -1,8 +1,4 @@
-"""What a model call costs, and the guard that keeps a backtest window after every model's cutoff.
-
-Prices come from ``config.models.catalog`` (dollars per million tokens), so a
-price change is a configuration diff. Dollars are decimals, never floats.
-"""
+"""Model call costs and the check that a backtest window starts after every model's cutoff."""
 
 from __future__ import annotations
 
@@ -23,12 +19,7 @@ def cost(
     *,
     catalog: Mapping[str, ModelInfo] | None = None,
 ) -> Decimal:
-    """Dollars for one call: tokens times the catalog's per-million prices, exact.
-
-    ``catalog`` defaults to the built-in configuration's catalog. A model the
-    catalog does not list is a configuration error: an unpriced call would slip
-    past the dollar caps.
-    """
+    """Dollars for one call: tokens times the catalog's per-million prices, exact."""
     if input_tokens < 0 or output_tokens < 0:
         raise ValueError("token counts cannot be negative")
     table = catalog if catalog is not None else default_config().models.catalog
@@ -41,12 +32,7 @@ def cost(
 
 
 def assert_window_after_cutoffs(config: Config, window_start: date) -> dict[str, date]:
-    """Refuse a backtest window that starts on or before any assigned model's knowledge cutoff.
-
-    A model that may have read about the outcomes it is asked to forecast would
-    leak the answer. Returns each assigned model's listed cutoff, for the run
-    manifest. Raises ``ConfigError`` naming every offending slot.
-    """
+    """Refuse a backtest window that starts on or before any assigned model's knowledge cutoff."""
     cutoffs: dict[str, date] = {}
     problems: list[str] = []
     for slot, assignment in sorted(config.models.slots.items()):

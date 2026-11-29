@@ -1,9 +1,4 @@
-"""The plain rows the evaluation math works on.
-
-The backtest runner and the ledger turn episodes into these rows; every metric,
-interval, tally, and benchmark in ``pmfa.evaluation`` is a pure function of them.
-Keeping the rows flat means the math can be checked on small hand-written cases.
-"""
+"""The plain rows the evaluation math works on."""
 
 from __future__ import annotations
 
@@ -17,13 +12,7 @@ from pmfa.records.market import Side
 
 
 class ForecastRow(Record):
-    """One system's forecast for one market at one as-of time, with its resolution.
-
-    A row is scheduled (``horizon_days`` set: 7, 3, or 1 days before close) or
-    news-triggered (``trigger_id`` set). ``probability`` is ``None`` when the
-    system abstained (an episode ended in a no-forecast exit); the metrics decide
-    how such a row is scored.
-    """
+    """One system's forecast for one market at one as-of time, with its resolution."""
 
     run_id: str
     system: str
@@ -57,12 +46,7 @@ class ForecastRow(Record):
 
 
 class TradeRow(Record):
-    """One fill and, once the market settles, its result.
-
-    ``price`` is per contract on ``side``'s scale and ``fee`` is the fee paid for
-    the whole fill, so the trade cost ``contracts x price + fee``. ``result`` is
-    the side the market settled on; it and ``settled_at`` are set together.
-    """
+    """One fill and, once the market settles, its result."""
 
     episode_id: str
     event_ticker: str

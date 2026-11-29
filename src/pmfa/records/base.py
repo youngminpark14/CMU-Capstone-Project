@@ -1,8 +1,4 @@
-"""Building blocks shared by every record.
-
-A record is an immutable Pydantic model that crosses a module boundary. Records
-hold data only. Money and prices are decimals, times are timezone-aware UTC.
-"""
+"""Building blocks shared by every record."""
 
 from __future__ import annotations
 
@@ -35,7 +31,6 @@ def _to_utc(value: datetime) -> datetime:
 
 
 def _to_decimal(value: Any) -> Any:
-    # Floats go through str() so 0.1 becomes Decimal("0.1"), not its binary expansion.
     if isinstance(value, float):
         return Decimal(str(value))
     return value
@@ -70,7 +65,7 @@ class RunMode(StrEnum):
 
 
 class Stage(StrEnum):
-    """The autonomy level. Order matters: each stage is earned from the one before."""
+    """The autonomy level."""
 
     BACKTEST = "backtest"
     SHADOW = "shadow"
@@ -83,10 +78,6 @@ class Stage(StrEnum):
 
 
 def stable_id(prefix: str, *parts: object) -> str:
-    """A deterministic id: the same parts always give the same id.
-
-    Reruns of a backtest therefore reuse episode, node, and order ids, which is
-    what makes cached responses and idempotent order ids line up.
-    """
+    """A deterministic id: the same parts always give the same id."""
     digest = hashlib.blake2b("\x1f".join(str(p) for p in parts).encode(), digest_size=8)
     return f"{prefix}-{digest.hexdigest()}"

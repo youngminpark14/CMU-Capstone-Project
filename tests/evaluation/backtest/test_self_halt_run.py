@@ -1,12 +1,4 @@
-"""A backtest that halts itself in both passes: the episodes file and the halt blocks agree.
-
-The tiny world's stop conditions are set so low that the first loss trips
-them. Two Fed notes are added a few seconds after the Fed statement, so both
-wait for the statement's order outcome and start at the same time with the
-same as-of time. The pass runs them in the schedule's order, by publication
-time; their doc ids sort the other way on purpose, so only the run knows
-which ran first.
-"""
+"""A backtest that halts itself in both passes: the episodes file and the halt blocks agree."""
 
 from __future__ import annotations
 
@@ -148,7 +140,7 @@ def test_the_report_gives_each_passs_halt_in_that_passs_own_part(halted: HaltedR
 def test_a_scores_only_publication_states_no_dollars_of_a_loss_stop(
     halted: HaltedRun, tmp_path: Path
 ) -> None:
-    """A daily-loss or drawdown reason states the day's starting or peak equity: cut to its name."""
+    """A published daily-loss or drawdown halt reason is cut to the stop's name."""
     from pmfa.evaluation.report import build_report, publish_run
 
     local = halted.metrics["self_halts"]

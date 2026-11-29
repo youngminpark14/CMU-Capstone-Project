@@ -1,14 +1,4 @@
-"""The episode trace: thought, action, observation, in order, written to the store.
-
-Every pipeline step logs what the role said (a *thought*: its one-or-two-sentence
-rationale with the call's ``CallMeta``), what code executed (an *action*), and
-what came back (an *observation*). The replay command prints this trace, so
-summaries are short and factual and the records involved go into
-``TraceStep.data`` as plain JSON.
-
-``TracingModels`` wraps the ``Models`` port so every model call, including
-the ones the forecast engine makes, leaves a thought in the trace.
-"""
+"""The episode trace: thought, action, observation, in order, written to the store."""
 
 from __future__ import annotations
 
@@ -28,7 +18,7 @@ from pmfa.records.roles import (
 )
 
 SUMMARY_CHARS = 280
-"""Summaries are cut to this length: the trace is read by people, not parsed."""
+"""Longest trace summary, in characters."""
 
 
 def short(text: str, limit: int = SUMMARY_CHARS) -> str:
@@ -117,11 +107,7 @@ def rationale_of(output: object) -> str:
 
 
 class TracingModels:
-    """The ``Models`` port, writing a thought to the trace after every successful call.
-
-    ``node`` is the pipeline step the thought is logged under; the controller sets
-    it before each step runs.
-    """
+    """The ``Models`` port, writing a thought to the trace after every successful call."""
 
     def __init__(self, models: Models, tracer: Tracer) -> None:
         self.models = models

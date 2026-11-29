@@ -1,16 +1,4 @@
-"""A world narrowed to one market: the event an operator asked about, with only that market.
-
-``pmfa ask`` forecasts one market, not a whole event. The Bitcoin series lists
-close to two hundred strikes per hourly event; narrowed to one, the existing
-ladder outcome space has two outcomes, the market's YES condition and its
-complement, and the episode sizes, gates and fills that market alone.
-
-:class:`FocusedExchange` wraps any ``Exchange``: ``get_event`` and
-``list_events`` return the chosen event with only the chosen market, and every
-other call is passed through unchanged. :func:`focus_world` puts it behind the
-world's exchange and rebuilds the paper executor on it, so every pipeline step
-and the executor read through it. Nothing is written or cached here.
-"""
+"""A world narrowed to one market of one event."""
 
 from __future__ import annotations
 
@@ -67,11 +55,7 @@ class FocusedExchange:
 
 
 def focus_world(world: World, event_ticker: str, market_ticker: str) -> World:
-    """``world`` with its exchange focused on one market, and a paper executor that reads it.
-
-    The paper executor is rebuilt over the same store, clock, books and bankroll,
-    so the account is the same one; any other executor is kept as it is.
-    """
+    """``world`` with its exchange focused on one market, and a paper executor that reads it."""
     from pmfa.execution.paper import PaperExecutor
 
     exchange = FocusedExchange(world.exchange, event_ticker, market_ticker)

@@ -142,16 +142,7 @@ def test_mixed_strike_types_share_one_set_of_bins():
 
 
 def quoted(event: Event, first: int) -> tuple[Event, list[str]]:
-    """``event`` with a full quote on every market, and each quoted value as text.
-
-    The prices sit on cent ticks, as the exchange's do, so a price that leaks after
-    being rounded or snapped to cents still shows as one of the searched forms: the
-    exact dollars, two-place dollars, whole or tenth cents with a ``c``, and bare
-    cents. They lie in 0.61-0.78, numbers the briefs of these two events never
-    contain otherwise. The sizes, volumes and open interest are odd enough (1739.25,
-    48213, ...) that finding one can only mean it was copied. ``first`` keeps two
-    events' values apart.
-    """
+    """``event`` with a full quote on every market, and each quoted value as text."""
     markets, values = [], []
     for i, m in enumerate(event.markets, start=first):
         bid = Decimal("0.61") + Decimal("0.01") * i

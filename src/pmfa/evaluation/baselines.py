@@ -1,25 +1,4 @@
-"""The systems a backtest compares, other than the full pipeline.
-
-Each produces a YES probability for every market of one event at one as-of
-time, or abstains with a reason:
-
-- ``market``: the market's price at the as-of time, as the snapshot shows it: the
-  YES mid when both sides are quoted, else the last trade clamped into the
-  standing quote (``market_price``). No model.
-- ``prompt_only``: one ``RoleTask.BASELINE`` call on ``ModelSlot.BASELINE`` (the
-  strongest model in the pipeline) with the event brief and no passages.
-- ``single_pass``: the same call with the passages retrieved as of the as-of
-  time, ranked with recency and origins (``retrieval.ranking = recency_origin``).
-- ``single_pass_similarity``: the same with similarity-only ranking.
-
-Queries for the single-pass systems are built in code from the event's title
-and shared rules, so the two ranking variants retrieve over the same queries
-and differ only in ranking. A model failure (``ModelOutputError``, or the
-episode's own call cap) is an abstention with its reason, never a number. The
-run's dollar cap (``RunBudgetExhausted``) is not caught: the run must stop.
-
-The pipeline itself runs through the episode controller (``backtest.py``).
-"""
+"""The systems a backtest compares, other than the full pipeline."""
 
 from __future__ import annotations
 
@@ -90,7 +69,7 @@ MARKET_PRICE_RULE = (
 
 
 def price_source(market: Market) -> str:
-    """Where ``market_price`` takes the price from: ``mid``, ``last_trade``, ``last_trade_clamped``, or ``none``."""
+    """The price source: ``mid``, ``last_trade``, ``last_trade_clamped``, or ``none``."""
     bid, ask = market.yes_bid, market.yes_ask
     has_bid = bid is not None and bid > 0
     has_ask = ask is not None and ask < 1
@@ -105,15 +84,7 @@ def price_source(market: Market) -> str:
 
 
 def market_price(market: Market) -> Decimal | None:
-    """The market's price at the view's time: the YES mid, or the last trade inside the quote.
-
-    With both sides quoted it is the midpoint of the YES bid and ask. With one
-    side empty (a far strike with no bid, say) it is the last trade, clamped
-    into the quote that stands: ``[bid or 0, ask or 1]``. A trade from weeks
-    ago that lies outside today's one-sided quote is not today's price, and the
-    quote is. ``Market.mid`` keeps its own rule (the last trade as it is),
-    which the pipeline uses; the backtest's scoring uses this one.
-    """
+    """The market's price at the view's time: the YES mid, or the last trade inside the quote."""
     source = price_source(market)
     if source == "none":
         return None
@@ -128,7 +99,7 @@ def market_price(market: Market) -> Decimal | None:
 
 
 def market_prices(event: Event) -> dict[str, float]:
-    """The price (``market_price``) of every listed market that has one, as of the event view's time."""
+    """The price of every listed market that has one, as of the event view's time."""
     out: dict[str, float] = {}
     for m in event.markets:
         price = market_price(m)
@@ -148,29 +119,20 @@ def market_forecast(event: Event, as_of: datetime) -> SystemForecast:
 
 
 def baseline_queries(event: Event, brief: EventBrief) -> list[str]:
-    """Two retrieval queries built in code: the event's title, and its title with the rules' opening words."""
+    """Two retrieval queries: the event's title, and the title with the rules' opening words."""
     rules = " ".join(brief.rules.split()[:QUERY_RULE_WORDS])
     return [event.title, f"{event.title} {rules}".strip()]
 
 
 def baseline_episode_id(system: str, event_ticker: str, as_of: datetime) -> str:
-    """The meter's episode id for one baseline call (deterministic, so reruns line up)."""
+    """The deterministic meter episode id for one baseline call."""
     return stable_id("baseline", system, event_ticker, as_of.isoformat())
 
 
 def outcome_distribution(
     output: BaselineForecast, space: OutcomeSpace
 ) -> tuple[dict[str, float] | None, str]:
-    """The baseline's distribution over the outcome space, or ``None`` and what was wrong.
-
-    Categorical: the option probabilities must name distinct, known options and
-    sum to one within ``OPTION_SUM_TOLERANCE``; they are then normalized to one
-    and unnamed options get 0. An answer whose probabilities sum to something
-    else is refused rather than rescaled: renormalizing a partial answer (only
-    ``hold`` at 0.6, say) would score it as certain when it never said so.
-    Ladder: five quantiles, turned into bin probabilities by the same code the
-    pipeline uses.
-    """
+    """The baseline's distribution over the outcome space, or ``None`` and what was wrong."""
     if space.kind == "ladder":
         if output.quantiles is None:
             return None, "the answer gave no quantiles for a ladder event"
@@ -204,11 +166,7 @@ def baseline_forecast(
     models: Models,
     knowledge: Any | None = None,
 ) -> SystemForecast:
-    """One baseline call for ``event`` (as listed at ``as_of``), converted to per-market probabilities.
-
-    ``knowledge`` is needed for the single-pass systems; it should already carry
-    the ranking the system uses (see ``CanaryGuard.with_ranking``).
-    """
+    """One baseline call for ``event`` at ``as_of``, converted to per-market probabilities."""
     if system not in (PROMPT_ONLY, SINGLE_PASS, SINGLE_PASS_SIMILARITY):
         raise ValueError(f"{system!r} is not a one-call baseline")
     eid = baseline_episode_id(system, event.event_ticker, as_of)
@@ -273,7 +231,7 @@ def baseline_forecast(
 
 
 class RowNote(Record):
-    """What the per-forecast table carries beside a ``ForecastRow``: where it came from and why it abstained."""
+    """The episode id and abstention note carried beside a ``ForecastRow``."""
 
     episode_id: str = ""
     note: str = ""
@@ -289,13 +247,7 @@ def forecast_rows(
     horizon_days: int | None = None,
     trigger_id: str | None = None,
 ) -> list[tuple[ForecastRow, RowNote]]:
-    """One row per market that has a price at the as-of time and a final result.
-
-    ``prices`` is the market's price (``market_price``) at the as-of time (its own
-    forecast, and what every system is compared with); ``results`` the final
-    settled results from the snapshot. A market without a price or a result
-    gets no row for any system, so all systems are scored on the same markets.
-    """
+    """One row per market that has a price at the as-of time and a final result."""
     rows = []
     for ticker in sorted(prices):
         result = results.get(ticker)

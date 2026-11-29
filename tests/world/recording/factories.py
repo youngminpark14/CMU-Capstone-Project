@@ -1,11 +1,4 @@
-"""A small hand-built world for the recording tests, and scripted roles that trade in it.
-
-One December Fed-decision event (five markets) plus an unrelated January event,
-deep one-level books, and four documents: the trigger's minutes, a speech, an
-unrelated release, and a canary dated after the trigger. The scripted roles
-match the December event, keep every passage, propose a hold and a cut
-scenario, and score them hawkishly, so the episode buys NO on the cut market.
-"""
+"""A small hand-built world for the recording tests, and scripted roles that trade in it."""
 
 from __future__ import annotations
 

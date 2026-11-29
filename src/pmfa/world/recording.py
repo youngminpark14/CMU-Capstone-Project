@@ -1,52 +1,4 @@
-"""Recording: the other half of record and replay.
-
-``Recording(world)`` wraps a world's exchange, executor, evidence, knowledge
-and store ports so that everything an episode reads is captured as it is read:
-series, events, markets, order books, candles and liquidity from the exchange;
-the books orders meet from the executor; documents and calendar entries from
-the evidence port; every ``Knowledge`` call with its results; and, from the
-store, the critic rejections and the latest forecast time of each event the
-episode asks about, as they stood before the episode touched them. Run the
-episode on ``recording.world``; then ``recording.file(trigger, ...)`` returns a
-``RecordedWorldFile`` holding exactly what was read, and
-``build_recorded_world`` on that file replays the episode without the
-original world (no snapshot, corpus, index, network or key).
-
-What a recorded file can and cannot say:
-
-- Exchange reads keep the first answer seen per market. A recorded exchange is
-  static, so a world whose quotes changed during the episode is recorded as it
-  stood at the first read. The book the pipeline reads at execution is recorded
-  separately (``execution_books``), first answer per market, which is how a
-  price move before execution survives. When the executor fills orders against
-  a different book (a backtest's ``fill_books``), the book each order filled
-  against is recorded too (``fill_books``), where it differs from the
-  execution book.
-- The starting state is read from the store when the recording starts, as of
-  the clock's time then, and holds nothing dated later: the stage, the halt
-  flag, the ledger entries resolved by then, the bankroll, the orders whose
-  outcome was known by then (in the order they were sent, each with its fills
-  up to then), and the settlements and equity points dated at or before it.
-  That is what the episode's account, sizing and calibration read, and the
-  daily loss, drawdown, fill-failure and calibration stops, so the replayed
-  world answers them as the recorded one did. An order
-  whose outcome comes later (a backtest order still waiting for its candle) is
-  left out, as the recorded world's account leaves it out, and so is every
-  ledger entry not yet resolved (no decision reads one, and its ``traded`` flag
-  can tell of such an order). The event and series of every market a prior
-  fill is in are recorded too (the executor looks them up).
-- The store has no list of every event's rejections, so an event's prior
-  critic rejections and latest forecast time are taken the first time the
-  episode reads or writes them, before the write goes through. A forecast time
-  after the starting clock is left out.
-- Not carried: the prior episodes and the content hashes the store remembered
-  for their documents, which only the source-change stops read. Those stops
-  cannot hold in a replayed world.
-- The configuration is recorded as its differences from the defaults.
-
-``save_example`` writes a recorded file, its cassette, and the episode's
-outputs as an example directory (see ``examples/README.md``).
-"""
+"""Recording: wraps a world's ports and captures what an episode reads."""
 
 from __future__ import annotations
 
@@ -125,7 +77,6 @@ class _RecordingExchange:
     def get_market(self, ticker: str) -> Market:
         market = self._inner.get_market(ticker)
         if market.event_ticker not in self._r._events:
-            # A recorded market lives inside its event, so the event is read too.
             self._r._add_event(self._inner.get_event(market.event_ticker))
         return market
 
@@ -158,12 +109,7 @@ class _RecordingExchange:
 
 
 class _RecordingExecutor:
-    """The ``Executor`` port: orders pass through; the books orders meet are remembered.
-
-    The execution book is what the pipeline reads; the fill book is what the
-    inner executor's ``fill_books`` (when it has one) gives for an order's
-    market at the time it is placed, read just before the order goes through.
-    """
+    """The ``Executor`` port: orders pass through; the books orders meet are remembered."""
 
     def __init__(self, recording: Recording, inner: Executor) -> None:
         self._r = recording
@@ -188,7 +134,7 @@ class _RecordingExecutor:
             try:
                 book = fill_books(intent.market_ticker)
             except PmfaError:
-                pass  # the order itself meets the same error; there is nothing to record
+                pass
             else:
                 with self._r._lock:
                     self._r._fill_books.setdefault(intent.market_ticker, book)
@@ -301,12 +247,7 @@ class _RecordingKnowledge:
 
 
 class _RecordingStore:
-    """The ``StateStore`` port, passing everything through.
-
-    Before the episode first reads or writes an event's critic rejections or forecasts, it
-    takes what the store held for that event, which is the part of the starting state the
-    store cannot list up front.
-    """
+    """The ``StateStore`` port, passing everything through."""
 
     def __init__(self, recording: Recording, inner: StateStore) -> None:
         self._r = recording
@@ -343,18 +284,13 @@ class _RecordingStore:
 
 
 def _known_part(order: OrderResult, now: datetime) -> OrderResult:
-    """``order`` with only the fills dated at or before ``now``.
-
-    A paper fill is stamped with its order's outcome time, so this changes nothing there;
-    an exchange can report a fill a moment after the order's time, and the account as of
-    ``now`` does not count that fill yet.
-    """
+    """``order`` with only the fills dated at or before ``now``."""
     known = [f for f in order.fills if f.filled_at <= now]
     return order if len(known) == len(order.fills) else order.model_copy(update={"fills": known})
 
 
 def config_overrides(config: Config) -> dict[str, Any]:
-    """``config`` as its differences from the defaults: ``{section: {field: value}}``, plain JSON."""
+    """``config`` as its differences from the defaults, as plain JSON by section and field."""
     default = Config().model_dump(mode="json")
     current = config.model_dump(mode="json")
     overrides: dict[str, Any] = {}
@@ -366,11 +302,7 @@ def config_overrides(config: Config) -> dict[str, Any]:
 
 
 class Recording:
-    """Wraps a world so that everything an episode reads is captured.
-
-    Run the episode on ``recording.world``; then ``file(trigger, ...)`` gives the
-    recorded world. One recording is meant for one episode (and its review).
-    """
+    """Wraps a world so that everything an episode reads is captured."""
 
     def __init__(self, world: World) -> None:
         self.inner = world
@@ -388,8 +320,7 @@ class Recording:
         self._rejections: dict[str, list[RejectionBrief]] = {}
         self._forecast_times: dict[str, datetime | None] = {}
 
-        # The starting state, read before anything runs, as of the clock's time: an
-        # outcome, resolution, settlement or equity point dated later is in the episode's future.
+        # The starting state, as of the clock's time.
         store = world.store
         now = self._now = world.clock.now()
         self._stage = store.get_stage().stage
@@ -415,8 +346,7 @@ class Recording:
             Decimal(bankroll) if bankroll is not None else world.executor.balance().equity
         )
 
-        # The executor looks up the event and series of every market it holds, so the
-        # events behind prior fills are recorded even when the episode never reads them.
+        # Record the event and series of every market held through prior fills.
         for ticker in sorted({f.market_ticker for o in self._orders for f in o.fills}):
             self._add_held_market(world.exchange, ticker)
 
@@ -437,7 +367,7 @@ class Recording:
             event = exchange.get_event(market.event_ticker)
             series = exchange.get_series(event.series_ticker)
         except NotFound:
-            return  # not listed as of the clock: nothing a replay could read either
+            return
         self._add_event(event)
         self._add_series(series)
 
@@ -525,11 +455,10 @@ CASSETTE_FILE = "cassette.json"
 EXPECTED_DIR = "expected"
 EPISODE_FILE = "episode.json"
 CARD_FILE = "review_card.json"
-README_FILE = "README.md"
 
 
 def write_json(path: Path, data: Any) -> Path:
-    """Indented JSON with a trailing newline: stable, diffable output."""
+    """Write ``data`` to ``path`` as indented JSON with a trailing newline."""
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     return path
@@ -542,14 +471,7 @@ def save_example(
     episode: EpisodeRecord,
     card: ReviewCard | None = None,
 ) -> Path:
-    """Write an example directory: inputs, the cassette that replays them, and the outputs.
-
-    ``world.json`` (the recorded world), ``cassette.json`` (the model records),
-    ``expected/episode.json`` (the episode record: trace, forecast, decision,
-    orders) and ``expected/review_card.json`` when a human review happened. A
-    short ``README.md`` is written only when the directory has none, so a
-    hand-written one is never overwritten.
-    """
+    """Write an example directory: inputs, the cassette that replays them, and the outputs."""
     folder = Path(directory)
     folder.mkdir(parents=True, exist_ok=True)
     save_recorded_world(file, folder / WORLD_FILE)
@@ -561,18 +483,6 @@ def save_example(
         write_json(card_path, card.model_dump(mode="json"))
     elif card_path.exists():
         card_path.unlink()
-    readme = folder / README_FILE
-    if not readme.exists():
-        exit_name = episode.exit.value if episode.exit else episode.status.value
-        readme.write_text(
-            f"# {folder.name}\n\n"
-            f"{file.description}\n\n"
-            f"- Provenance: {file.provenance}.\n"
-            f"- Trigger: {file.trigger.kind.value} at {file.as_of.isoformat()}.\n"
-            f"- Event: {episode.event_ticker or 'none matched'}. Exit: `{exit_name}`.\n\n"
-            f"Replay it offline: `pmfa replay {folder.as_posix()}`.\n",
-            encoding="utf-8",
-        )
     return folder
 
 
@@ -581,7 +491,6 @@ __all__ = [
     "CASSETTE_FILE",
     "EPISODE_FILE",
     "EXPECTED_DIR",
-    "README_FILE",
     "WORLD_FILE",
     "Recording",
     "config_overrides",

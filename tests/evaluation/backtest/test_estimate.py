@@ -10,12 +10,7 @@ from pmfa.records.roles import ModelSlot, RoleTask
 
 
 def _worst_case(depth: int, config: Config, price: CallPricer) -> Decimal:
-    """Every call an episode of ``depth`` can make, with each re-score on the slot of its level.
-
-    The engine re-scores a parent's children once after its evidence follow-ups,
-    on the critic slot of that level: the depth-1 critic at the first level, the
-    deep critic below it.
-    """
+    """Every call an episode of ``depth`` can make, with each re-score on the slot of its level."""
     parents = 1 + (depth - 1) * (config.forecast.beam_width + 1)
     followups = config.forecast.max_evidence_followups
     scores = [price(RoleTask.SCORE, ModelSlot.CRITIC_DEPTH1)] + [
@@ -38,7 +33,7 @@ def test_the_maximum_prices_a_first_level_re_score_on_the_depth_1_critic() -> No
     price = CallPricer(config, {})
     deep = price(RoleTask.SCORE, ModelSlot.CRITIC_DEEP)
     first = price(RoleTask.SCORE, ModelSlot.CRITIC_DEPTH1)
-    assert first > deep  # otherwise this test would not tell the two apart
+    assert first > deep
     for depth in (1, 2, 3):
         calls, usd = _episode_bound(depth, config, price, match=False)
         assert usd >= _worst_case(depth, config, price), depth
@@ -83,9 +78,7 @@ def test_baseline_calls_are_not_priced_from_a_blend_of_recorded_answers() -> Non
 def test_the_pipeline_plan_says_its_maximum_counts_no_repair_retries(
     data_config: Config, tmp_path
 ) -> None:  # type: ignore[no-untyped-def]
-    """Each unusable answer gets one metered retry, which the maximum does not count: the
-    plan says so next to it, and names the run's dollar cap as the ceiling on what the meter
-    charges (not on what may be billed for a send the client retried)."""
+    """The pipeline plan says its maximum counts no repair retries and names the run's cap."""
     from pmfa.evaluation.backtest import run_backtest
 
     manifest = run_backtest(

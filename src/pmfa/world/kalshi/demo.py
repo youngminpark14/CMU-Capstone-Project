@@ -1,62 +1,4 @@
-"""The Kalshi demo exchange: market data from the demo host, and real orders with mock funds.
-
-Everything about the private endpoints here (orders, order groups, fills,
-balance, positions) is built from Kalshi's OpenAPI document and its order
-guides as of 2026-11-25, not from live calls: no demo credentials existed when
-this was written, and the test responses for these endpoints are constructed
-from the schemas. Re-check against the demo exchange before relying on it.
-
-What the executor does, per the spec's "Execution and oversight" section:
-
-- **One order type.** :meth:`DemoExecutor.place` sends a single
-  immediate-or-cancel limit order through ``POST /portfolio/events/orders``.
-  That endpoint quotes everything on the YES leg: ``side="bid"`` buys YES at
-  ``price``; ``side="ask"`` sells YES, which is buying NO at ``1 - price``. So
-  buying YES at ``p`` is a bid at ``p`` and buying NO at ``p`` is an ask at
-  ``1 - p``. Price and count are fixed-point strings.
-- **Idempotent retries.** The order carries the intent's deterministic
-  ``client_order_id``. When the exchange says ``order_already_exists``, or the
-  outcome is unknown (timeout, 408, 5xx), the order is looked up by that id
-  instead of being sent again. The exchange only reserves an id while the
-  order is open, so the lookup, not a resend, is what prevents a double order.
-  When the lookup answers with no such order, the result is ``REJECTED``: the
-  exchange was asked and lists nothing. When the lookup itself fails,
-  :meth:`DemoExecutor.place` raises :class:`~pmfa.errors.ExchangeError`
-  instead, because an order may stand on the exchange and a rejection would
-  record that nothing was placed. The episode then waits ``OUTCOME_UNKNOWN``
-  and only looks the order up again, never sending it twice.
-- **Breaker.** Every order joins an order group whose contracts limit is
-  ``config.caps.order_group_contracts_limit`` over the exchange's rolling
-  15-second window; the group is found or created once per exchange shard.
-  When it trips, the exchange rejects new orders until the group is reset,
-  and this executor does not reset it.
-- **Reconciliation.** Fills and fees come from ``GET /portfolio/fills`` for
-  the order. If that read lags the order response, or fails after the order
-  was accepted, the shortfall is recorded at the limit price (never
-  understating cost) and the result says so: an accepted order always comes
-  back as a result, never as an exception, so it can be stored.
-- **Halt.** Given a ``halt_check`` (the state store's ``get_halt``), the
-  executor reads the persisted halt flag when an order starts and again
-  immediately before the order is sent, and refuses (``REJECTED``, error
-  ``halted: ...``) without sending when it is set. ``build_demo_world`` sets it.
-- **Lookup.** :meth:`DemoExecutor.find_order` finds the order already placed
-  for an intent by its client order id, so an episode can reconcile after a
-  crash or an exchange error without sending again: ``None`` (the exchange
-  lists no such order) cancels the proposal, and a raised ``ExchangeError``
-  (the exchange cannot be asked) keeps the outcome unknown, to be asked again.
-- **Marks.** :meth:`DemoExecutor.mark` values the subaccount as the paper
-  executor's marks do: cash plus each position at its own side's best bid in
-  the demo book, at cost when there is no bid. Given an ``equity_sink`` (the
-  state store's ``record_equity``; ``build_demo_world`` sets it), it records the
-  point, which is what the daily loss stop and the drawdown halt read.
-- **Rejections.** A refused order carries the deterministic id
-  ``stable_id("demo-rejected", client_order_id)``, so distinct rejections are
-  stored as distinct orders and count toward the fill-failure halt.
-- **Scope.** Balance, positions, orders and cancels are for the configured
-  subaccount only (``config.kalshi.demo_subaccount``: 1 to 63, or 0 for the main balance).
-
-The executor refuses to be built for any host but the demo one.
-"""
+"""The Kalshi demo exchange: market data from the demo host, and real orders with mock funds."""
 
 from __future__ import annotations
 
@@ -89,7 +31,7 @@ from pmfa.world.kalshi.parse import (
 from pmfa.world.kalshi.signing import load_signer
 
 DEMO_HOSTS = frozenset({"external-api.demo.kalshi.co", "demo-api.kalshi.co"})
-"""The demo exchange's REST hosts (the second is the older, still supported name)."""
+"""The demo exchange's REST hosts."""
 
 ORDERS_PATH = "/portfolio/events/orders"
 PAGE_LIMIT = 1000
@@ -103,11 +45,7 @@ def is_demo_url(base_url: str) -> bool:
 def order_payload(
     intent: OrderIntent, *, subaccount: int, order_group_id: str | None
 ) -> dict[str, Any]:
-    """The ``CreateOrderV2Request`` body for buying ``intent.side``.
-
-    Buying YES at ``p`` is ``side="bid"`` at ``p``; buying NO at ``p`` is
-    ``side="ask"`` on the YES leg at ``1 - p``.
-    """
+    """The ``CreateOrderV2Request`` body for buying ``intent.side``."""
     if intent.side is Side.YES:
         book_side, yes_price = "bid", intent.limit_price
     else:
@@ -164,9 +102,9 @@ class DemoExecutor:
         self._groups: dict[int, str] = {}
         self._exchange_index: dict[str, int] = {}
         self.halt_check = halt_check
-        """Reads the persisted halt flag; set it after building when the store comes later."""
+        """Reads the persisted halt flag."""
         self.equity_sink = equity_sink
-        """Records an equity point (the store's ``record_equity``); set it like ``halt_check``."""
+        """Records an equity point, such as the store's ``record_equity``."""
 
     # -- holdings
 
@@ -193,14 +131,7 @@ class DemoExecutor:
         return self.data.get_order_book(ticker)
 
     def mark(self, at: datetime | None = None) -> Decimal:
-        """The subaccount's marked equity; recorded at ``at`` (else now) through ``equity_sink``.
-
-        Cash plus each open position at its own side's best bid in the demo book,
-        or at cost when that side has no bid or the book cannot be read: the same
-        definition as ``PaperExecutor.mark``, so the equity series behind the
-        stops means one thing in every mode. ``balance().equity`` stays at cost
-        (the bankroll sizing uses).
-        """
+        """The subaccount's marked equity; recorded at ``at`` (else now) through ``equity_sink``."""
         body = self.client.get("/portfolio/balance", {"subaccount": self.subaccount})
         cash = parse_balance(body, []).cash
         equity = cash
@@ -214,16 +145,7 @@ class DemoExecutor:
     # -- orders
 
     def place(self, intent: OrderIntent) -> OrderResult:
-        """Send one immediate-or-cancel limit order and reconcile its fills.
-
-        Refusals come back as ``REJECTED`` results, including an unknown outcome
-        whose lookup by client order id answers with no such order. When the
-        outcome is unknown (or the id is already taken) and that lookup cannot be
-        made, this raises :class:`~pmfa.errors.ExchangeError`: the order may stand
-        on the exchange, so the caller must hold the outcome as unknown and look
-        the order up later (never send it again) rather than store a rejection and
-        cancel the proposal.
-        """
+        """Send one immediate-or-cancel limit order and reconcile its fills."""
         placed_at = self.clock.now()
         halted = self._halted(intent, placed_at)
         if halted is not None:
@@ -237,7 +159,7 @@ class DemoExecutor:
         except (KalshiExchangeError, KalshiNotFound) as exc:
             return self._rejected(intent, placed_at, f"order group unavailable: {exc}")
         payload = order_payload(intent, subaccount=self.subaccount, order_group_id=group_id)
-        halted = self._halted(intent, placed_at)  # the group lookup took network time
+        halted = self._halted(intent, placed_at)
         if halted is not None:
             return halted
         try:
@@ -247,8 +169,6 @@ class DemoExecutor:
                 try:
                     found = self._find_order(intent)
                 except ExchangeError as lookup:
-                    # The exchange could not be asked: an order may stand, so this is not
-                    # a rejection. Both messages carry method, path and status, never headers.
                     raise ExchangeError(
                         f"outcome unknown and the order lookup failed ({lookup}): {exc}"
                     ) from exc
@@ -278,33 +198,18 @@ class DemoExecutor:
         )
 
     def find_order(self, intent: OrderIntent) -> OrderResult | None:
-        """The order already placed with ``intent``'s client order id, if the exchange has one.
-
-        Places nothing. Its fills are reconciled as :meth:`place` reconciles them.
-        ``None`` means the exchange answered and lists no such order. When the order
-        list cannot be read this raises :class:`~pmfa.errors.ExchangeError` instead,
-        because "not found" and "could not ask" call for different actions: a caller
-        reconciling an episode cancels the proposal on the first, and on the second
-        keeps the outcome unknown and asks again later.
-        """
+        """The order already placed with ``intent``'s client order id, if the exchange has one."""
         found = self._find_order(intent)
         if found is None:
             return None
         return self._from_order(intent, found, self.clock.now())
 
     def cancel_all(self) -> int:
-        """Cancel every resting order of the subaccount; returns how many were resting.
-
-        ``DELETE /portfolio/events/orders`` answers 204 without a count, so the
-        resting orders are listed first. The cancel is sent even when none are
-        listed, in case the list lags. Orders here are immediate-or-cancel and
-        never rest, so the usual answer is 0.
-        """
+        """Cancel every resting order of the subaccount; returns how many were resting."""
         params = {"status": "resting", "subaccount": self.subaccount, "limit": PAGE_LIMIT}
         try:
             resting = list(self.client.paginate("/portfolio/orders", params, "orders"))
         except (KalshiExchangeError, KalshiNotFound):
-            # Halting must not depend on the count: cancel anyway, then report the failure.
             self.client.delete(ORDERS_PATH, {"subaccount": self.subaccount})
             raise
         self.client.delete(ORDERS_PATH, {"subaccount": self.subaccount})
@@ -367,12 +272,7 @@ class DemoExecutor:
         return group_id
 
     def _find_order(self, intent: OrderIntent) -> Mapping[str, Any] | None:
-        """The exchange's order with ``intent``'s client order id, or ``None`` if it lists none.
-
-        Raises ``ExchangeError`` when the order list cannot be read (any failed
-        request, a 404 on the list included), so a failed lookup is never
-        mistaken for an order that was never placed.
-        """
+        """The exchange's order with ``intent``'s client order id, or ``None`` if it lists none."""
         params = {
             "ticker": intent.market_ticker,
             "subaccount": self.subaccount,
@@ -413,8 +313,6 @@ class DemoExecutor:
             try:
                 fills = self._reconciled_fills(order_id, filled)
             except (KalshiExchangeError, KalshiNotFound) as exc:
-                # The order was accepted: it must come back as a result, not an exception,
-                # so the caller stores it. The fills are recorded at the limit price below.
                 fills, read_failed = [], f"fills could not be read ({exc}); "
             recorded = sum((f.contracts for f in fills), ZERO)
             if recorded < filled:
@@ -457,7 +355,7 @@ class DemoExecutor:
         )
 
     def _reconciled_fills(self, order_id: str, expected: Decimal) -> list[Fill]:
-        """The order's fills from ``GET /portfolio/fills``, re-read briefly while they lag ``expected``."""
+        """The order's fills, re-read briefly while they total less than ``expected``."""
         params = {"order_id": order_id, "subaccount": self.subaccount, "limit": PAGE_LIMIT}
         fills: list[Fill] = []
         for attempt in range(self._fill_read_attempts):
@@ -518,11 +416,7 @@ def demo_exchange(
     sleep: Callable[[float], None] = time.sleep,
     monotonic: Callable[[], float] = time.monotonic,
 ) -> KalshiData:
-    """Market data from the demo host (public endpoints, unsigned).
-
-    Kalshi warns that demo prices may not reflect real markets; demo mode
-    exercises execution plumbing, and its P&L is never reported as evidence.
-    """
+    """Market data from the demo host (public endpoints, unsigned)."""
     client = _demo_client(
         config, signer=None, transport=transport, sleep=sleep, monotonic=monotonic
     )
@@ -530,7 +424,7 @@ def demo_exchange(
 
 
 def no_credentials_message(config: Config) -> str:
-    """What :func:`demo_executor` says when no demo credential is set at all (names, never values)."""
+    """The error for a missing demo credential, naming the variables, never their values."""
     cfg = config.kalshi
     return (
         f"demo mode needs {cfg.demo_key_id_env} and {cfg.demo_private_key_env} "
@@ -548,12 +442,7 @@ def demo_executor(
     monotonic: Callable[[], float] = time.monotonic,
     halt_check: Callable[[], HaltState] | None = None,
 ) -> DemoExecutor:
-    """A :class:`DemoExecutor` signed with the demo key from the environment.
-
-    ``halt_check`` (the state store's ``get_halt``) is read before every order is
-    sent; it can also be set on the executor afterwards (``executor.halt_check``).
-    Raises :class:`ConfigError` when no demo credentials are set.
-    """
+    """A :class:`DemoExecutor` signed with the demo key from the environment."""
     signer = load_signer(config, environ=environ)
     if signer is None:
         raise ConfigError(no_credentials_message(config))

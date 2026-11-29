@@ -1,10 +1,4 @@
-"""``pmfa ask``: choosing the event and the market, the focused world, the sources, one episode.
-
-Every world here is the constructed Bitcoin hour of ``tests.live.ask_support``;
-nothing touches the network. The tests assert what was decided: the event and
-market chosen, the exit, the forecast, the proposal, the orders, and what the
-folder holds.
-"""
+"""``pmfa ask``: choosing the event and the market, the focused world, the sources, one episode."""
 
 from __future__ import annotations
 
@@ -326,8 +320,7 @@ def test_the_snapshot_is_one_dated_document_in_plain_words_with_exact_prices() -
     assert "standard deviation of one-minute BTC price returns" in text
     assert "five-minute steps" in text and "Real-Time Index" in text
     assert "ending with the latest complete minute" in text
-    # Typical moves grow with the square root of the time, and the odds are the normal curve's
-    # at half, one and two such moves: 69, 84 and 98 in 100, and 31, 16 and 2 above.
+    # Moves scale with the root of time; half, one, two moves give 69, 84, 98 in 100 below.
     moves = {
         minutes: float(
             re.search(rf"\(about \$([\d,.]+)\) over {minutes} minutes", text)[1].replace(",", "")
@@ -350,13 +343,12 @@ def test_the_snapshot_is_one_dated_document_in_plain_words_with_exact_prices() -
     assert "higher about 31 times in 100, one higher about 16, two higher about 2" in odds
     assert doc.content_hash == content_hash(text)
     assert len(fetcher.calls) == 3
-    # The candles dated after the clock (close $99,999, low and high $5 either side) are left out.
+    # The candles dated after the clock (close $99,999) are left out.
     assert "$99,99" not in text and "$100,00" not in text
 
 
 def test_the_one_minute_volatility_skips_gaps_and_the_minute_still_forming() -> None:
-    # Constructed: closes alternate by $1 a minute; 05:00-05:04 are missing (no trades), and
-    # the price is $600 higher after the gap; the minute still forming (05:22) closes far off.
+    # $1 alternating closes, a 05:00-05:04 gap then +$600, and a far-off forming 05:22 minute.
     rows = []
     for i in range(70):
         start = AS_OF - timedelta(minutes=69 - i)
@@ -450,7 +442,6 @@ def test_an_approved_ask_ends_executed_with_a_paper_fill_and_saves_its_folder(
     body = snapshot.read_text(encoding="utf-8")
     assert "- Origin: primary" in body and "**" in body and "$59,812.34" in body
     assert any(str(folder) in line for line in said)
-    # Asked twice, a person may get two strikes: the line says how this one was chosen.
     assert any(
         line.startswith("Market:")
         and line.endswith("the strike priced nearest even odds right now")
@@ -461,7 +452,7 @@ def test_an_approved_ask_ends_executed_with_a_paper_fill_and_saves_its_folder(
 def test_an_approved_proposal_whose_price_moved_away_says_so_in_plain_words(
     config: Config, patched: Built, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """On a market that moves every second the offer is often gone by the time of the answer."""
+    """An approved proposal whose offer is gone reports that no order was placed."""
     real = session_module.decide
 
     def moved(*args: Any, **kwargs: Any) -> Any:
@@ -598,7 +589,6 @@ def test_the_episode_paused_for_review_before_the_decision(config: Config, patch
     result = run_ask(config, "KXBTCD", decide=decide, say=said.append)
     assert seen == [(ATM, EpisodeStatus.PENDING_REVIEW)]
     assert result.record.status is EpisodeStatus.DONE
-    # The run never points at a command that could not decide the proposal later.
     assert not any("pmfa review approve" in line for line in said)
 
 
@@ -693,8 +683,7 @@ def test_the_answer_and_the_reason_for_no_trade_read_truthfully(
     [firm] = answer_lines(record, market(ATM))  # the fixture's 62.6%
     assert "coin flip" not in firm
 
-    # The YES side has the edge but too little resting on it; sizing then reports the
-    # edge of the NO side, which meets the floor.
+    # YES has the edge but too little resting on it; sizing then reports the NO side's edge.
     step = next(t for t in record.trace if t.node == "size")
     candidates = [
         {"side": "yes", "edge": "0.1500", "liquidity": "400.00", "meets_liquidity": False},

@@ -1,8 +1,4 @@
-"""Records local to the decision core: what sizing, the gate, and routing take and return.
-
-They are records (frozen, unknown fields rejected) so callers build them once
-and the pure functions cannot change them.
-"""
+"""Records local to the decision core: what sizing, the gate, and routing take and return."""
 
 from __future__ import annotations
 
@@ -26,11 +22,11 @@ class SizingInputs(Record):
     markets: list[Market]
     """The event's markets: their valid ticks come from ``price_ranges``."""
     books: dict[str, OrderBook]
-    """The current order book per market ticker. A market without a book is not tradable."""
+    """The current order book per market ticker."""
     liquidity: dict[str, dict[Side, Dollars]] = {}
-    """Dollars resting near the touch per (market ticker, side). Missing means zero."""
+    """Dollars resting near the touch per (market ticker, side)."""
     positions: list[Position] = []
-    """Current holdings. Holdings in other events are ignored."""
+    """Current holdings."""
     bankroll: Dollars
     confidence: float
     series: Series
@@ -59,7 +55,7 @@ class SizingDecision(Record):
 
     proposal: Proposal | None = None
     reason: str = ""
-    """Why there is no proposal. Empty when there is one."""
+    """Why there is no proposal."""
     best: Candidate | None = None
     """The chosen market-and-side, when one met the liquidity floor."""
     candidates: list[Candidate] = []

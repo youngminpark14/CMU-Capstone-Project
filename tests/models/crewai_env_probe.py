@@ -1,14 +1,4 @@
-"""Load CrewAI the way the runner does, in a hostile environment, and report what it switched on.
-
-Used by ``test_crewai.py`` in a subprocess. The parent starts this process with
-CrewAI's telemetry and tracing switched on in the inherited environment, and
-with ``PMFA_PROBE_DOTENV`` naming a ``.env`` file. ``dotenv.find_dotenv`` is
-pointed at that file, which is what CrewAI's import-time ``load_dotenv()``
-finds when a ``.env`` sits above the installed package (the project root, for
-the default in-repository ``.venv``).
-
-Usage: python crewai_env_probe.py OUTPUT.json
-"""
+"""Load CrewAI as the runner does in a hostile environment and report what it switched on."""
 
 from __future__ import annotations
 

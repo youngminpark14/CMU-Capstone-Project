@@ -1,36 +1,4 @@
-"""From five critic quantiles to a probability for every ladder bin and market.
-
-The critic gives the 5th, 25th, 50th, 75th and 95th percentiles of the number a
-ladder event resolves on. Code turns them into one continuous CDF ``F`` of the
-unrounded value:
-
-- **Between the quantiles** ``F`` is linear (piecewise-uniform density).
-- **Tail rule.** Beyond the outer quantiles ``F`` has an exponential tail whose
-  density at the outer quantile equals the density of the adjacent segment:
-
-      upper: 1 - F(x) = 0.05 * exp(-lam_u * (x - q95)),  lam_u = d_u / 0.05
-      lower:     F(x) = 0.05 * exp(-lam_l * (q05 - x)),  lam_l = d_l / 0.05
-
-  where ``d_u`` is the density of the last segment of positive width that ends
-  at ``q95`` (normally ``(0.95 - 0.75) / (q95 - q75)``) and ``d_l`` that of the
-  first one that starts at ``q05``. The tails carry exactly 5% each.
-- **Equal neighbouring quantiles** are a point mass: ``F`` jumps there and is
-  right-continuous. Zero-width segments are skipped, never divided by. When all
-  five quantiles are equal, the tails use a segment of one ``fallback_width``
-  (the series increment).
-
-**Reporting steps.** The resolving number is reported in steps of the series
-increment ``d`` (0.1 for CPI). A reported value above 3.6 means the unrounded
-value is at least 3.65, so a bin ``(low, high]`` of reported values has
-probability ``F(high + d/2) - F(low + d/2)``. The outcome space already folded
-strict and inclusive comparisons into ``(low, high]`` bins (see
-``outcomes.yes_interval``), so this one shift covers both.
-
-**Never 0 or 1.** Every bin gets at least ``MIN_BIN_PROBABILITY`` and the bins are
-renormalised, so a market (a proper subset of bins) is strictly inside (0, 1).
-Markets that are nested thresholds get monotone probabilities, because each is a
-sum over a superset of the next one's bins.
-"""
+"""From five critic quantiles to a probability for every ladder bin and market."""
 
 from __future__ import annotations
 

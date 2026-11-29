@@ -1,10 +1,4 @@
-"""The tallies the report shows, computed from episode records.
-
-Exits by reason, gate rejections by reason, routing tiers, and cost, calls, and
-latency per episode; the first self-halt of a pass and what followed it; plus
-the aggregate of the per-episode pruning audits. Most episodes are expected to
-end in a no-trade exit, which is why the exit tally matters as much as the P&L.
-"""
+"""The tallies the report shows, computed from episode records."""
 
 from __future__ import annotations
 
@@ -27,7 +21,7 @@ class Spread(Record):
 
 
 class DollarSpread(Record):
-    """The same, for dollars."""
+    """Mean, median, and maximum of a per-episode dollar amount."""
 
     n: int
     mean: Dollars | None
@@ -40,7 +34,7 @@ class EpisodeTallies(Record):
     exits: dict[str, int]
     """Episodes per exit; an episode that has not ended counts under ``unfinished``."""
     gate_rejections: dict[str, int]
-    """Failed gate checks over rejected proposals. One rejection can fail several checks."""
+    """Failed gate checks over rejected proposals."""
     n_gate_rejected: int
     routing_tiers: dict[str, int]
     n_would_be_auto: int
@@ -52,15 +46,7 @@ class EpisodeTallies(Record):
 
 
 class SelfHalt(Record):
-    """The first episode of a pass that ended ``halted``, and how the pass went from then on.
-
-    Nobody resumes a halt in a backtest, so once a stop condition trips, every
-    later episode that reaches the gate has already forecast, ends ``halted``
-    there and sends no order. An episode that ends earlier (``no_match``,
-    ``no_edge`` and the like) never reads the halt and keeps its exit, which is
-    why ``n_halted_from_then`` can be smaller than ``n_from_then``. A report
-    needs this said, not only counted.
-    """
+    """The first episode of a pass that ended ``halted``, and how the pass went from then on."""
 
     first_episode_id: str
     first_trigger_id: str
@@ -85,7 +71,7 @@ class PruningSummary(Record):
 
 
 def _counts(values: Iterable[str]) -> dict[str, int]:
-    """Counts, most common first, ties by name, so tables read the same on every run."""
+    """Counts, most common first, ties broken by name."""
     return dict(sorted(Counter(values).items(), key=lambda kv: (-kv[1], kv[0])))
 
 
@@ -134,13 +120,7 @@ def episode_tallies(episodes: Sequence[EpisodeRecord]) -> EpisodeTallies:
 
 
 def self_halt(episodes: Sequence[EpisodeRecord]) -> SelfHalt | None:
-    """The first ``halted`` exit of one pass's episodes and what followed; ``None`` with none.
-
-    ``episodes`` must be in the order the pass ran them; they are taken as
-    given. No field of the record can recover that order: two late trading
-    episodes that waited for the same order outcome share a start and an as-of
-    time, and the episode id is a hash. Only the run knows it.
-    """
+    """The first ``halted`` exit of one pass's episodes and what followed; ``None`` with none."""
     first = next((i for i, e in enumerate(episodes) if e.exit is Exit.HALTED), None)
     if first is None:
         return None
@@ -156,11 +136,7 @@ def self_halt(episodes: Sequence[EpisodeRecord]) -> SelfHalt | None:
 
 
 def pruning_summary(audits: Iterable[tuple[float, bool]]) -> PruningSummary:
-    """Aggregate per-episode pruning audits.
-
-    Each item is ``(frozen posterior mass, most likely scenario was frozen)``
-    for one resolved episode, as the forecast module's audit reports them.
-    """
+    """Aggregate per-episode pruning audits."""
     items = list(audits)
     if not items:
         return PruningSummary(

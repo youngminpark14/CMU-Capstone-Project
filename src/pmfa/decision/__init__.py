@@ -1,9 +1,4 @@
-"""The decision core: fees, ticks, sizing, the gate, risk state, and routing.
-
-Pure functions with no I/O, no clock reads, and no model calls. Money is
-decimal throughout. Callers gather the inputs (books, positions, equity,
-configuration) and pass them in; these functions only decide.
-"""
+"""The decision core: fees, ticks, sizing, the gate, risk state, and routing."""
 
 from __future__ import annotations
 

@@ -1,11 +1,4 @@
-"""The pruning audit: did the search stop expanding the path that happened?
-
-Once an event resolves, each scenario of the forecast gets a posterior weight
-``path mass x its probability of the realized outcome``, normalised over the
-forecast's scenarios. The audit reports how much of that posterior sits on
-frozen scenarios, and whether the single most likely scenario given the outcome
-was a frozen one.
-"""
+"""The pruning audit: did the search stop expanding the path that happened?"""
 
 from __future__ import annotations
 

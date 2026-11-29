@@ -1,7 +1,4 @@
-"""The paper executor: walking the book, immediate-or-cancel, idempotent ids, the execution book.
-
-The hold market's YES offers are 0.62 x 30 and 0.64 x 40 at the trigger.
-"""
+"""The paper executor: walking the book, immediate-or-cancel, idempotent ids, the execution book."""
 
 from __future__ import annotations
 
@@ -63,8 +60,7 @@ def test_walks_two_levels_and_rounds_the_fee_up_once_for_the_order() -> None:
         (30, Decimal("0.62")),
         (20, Decimal("0.64")),
     ]
-    # 30 x 0.07 x 0.62 x 0.38 = 0.49476 and 20 x 0.07 x 0.64 x 0.36 = 0.32256, so 0.81732 in
-    # all: charged as 0.82 for the order. Rounding each level up would have charged 0.83.
+    # 0.49476 + 0.32256 = 0.81732, charged once as 0.82 (rounding each level up gives 0.83).
     assert result.fees == Decimal("0.82")
     assert [f.fee for f in result.fills] == [Decimal("0.4947"), Decimal("0.3253")]
 
@@ -156,7 +152,7 @@ def test_settle_records_the_settlement_and_an_equity_point() -> None:
     assert executor.positions() == []
 
 
-# -- review fixes: the decision book and the fill book, marks, settlement times, depth
+# -- the decision book and the fill book, marks, settlement times, depth
 
 
 def _executor_on(
@@ -267,8 +263,7 @@ def test_a_settlement_seen_late_is_marked_at_the_current_time() -> None:
 
 
 def test_a_fractional_level_offers_only_its_whole_contracts() -> None:
-    # YES asks 0.50 x 10.5 and 0.51 x 10.5: each level offers floor(10.5) = 10 whole contracts,
-    # the same rule sizing uses for displayed depth.
+    # YES asks 0.50 x 10.5 and 0.51 x 10.5: each level offers 10 whole contracts.
     fractional = book(no_bids=(("0.50", "10.5"), ("0.49", "10.5")))
     executor, _, _ = _executor_on({HOLD: fractional})
     result = executor.place(intent(20, "0.51"))
@@ -327,9 +322,7 @@ def test_an_unfilled_order_against_a_later_book_carries_its_outcome_time() -> No
 
 
 def test_a_later_outcome_before_a_future_point_is_counted_in_that_point() -> None:
-    # Order A is priced from an hourly candle (outcome AS_OF + 1h); order B, sent ten minutes
-    # later, from a one-minute candle (outcome AS_OF + 12m). The point at AS_OF + 1h was
-    # written for A, before B existed, and must count B once B's outcome is before it.
+    # Order A's outcome is at AS_OF + 1h; order B, sent ten minutes later, at AS_OF + 12m.
     hourly, minute = AS_OF + timedelta(hours=1), AS_OF + timedelta(minutes=12)
     fill_books = {HOLD: book(at=hourly)}
     executor, store, clock = _executor_on({HOLD: book()}, fill_books=fill_books)
@@ -352,9 +345,7 @@ def test_a_later_outcome_before_a_future_point_is_counted_in_that_point() -> Non
 
 
 def test_a_mark_dated_in_the_past_leaves_a_point_the_clock_has_passed_alone() -> None:
-    # The point at AS_OF + 1h was written for an order priced off an hourly book. Once the
-    # clock is past it, a decision may have read it, so a mark dated earlier must not value
-    # it again at a later bid.
+    # Once the clock is past the AS_OF + 1h point, a mark dated earlier leaves it as written.
     hourly = AS_OF + timedelta(hours=1)
     books = {HOLD: book()}  # YES bid 0.60
     executor, store, clock = _executor_on(books, fill_books={HOLD: book(at=hourly)})

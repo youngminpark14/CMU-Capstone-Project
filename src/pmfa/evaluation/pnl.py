@@ -1,10 +1,4 @@
-"""Profit and loss after fees, the equity curve, and maximum drawdown.
-
-All money is decimal. A trade costs ``contracts x price + fee`` when it fills and
-pays one dollar per contract when its side wins at settlement, nothing when it
-loses. P&L is realized: only settled trades count toward it. Open trades are
-reported separately by what they cost.
-"""
+"""Profit and loss after fees, the equity curve, and maximum drawdown."""
 
 from __future__ import annotations
 
@@ -22,11 +16,7 @@ from .rows import TradeRow
 
 
 class PnlSummary(Record):
-    """Realized P&L after fees, per market, per event, and in total.
-
-    ``total`` is also the P&L against not trading: not trading earns exactly
-    zero, so the difference between trading and abstaining is the total itself.
-    """
+    """Realized P&L after fees, per market, per event, and in total."""
 
     total: Dollars
     by_market: dict[str, Dollars]
@@ -36,24 +26,11 @@ class PnlSummary(Record):
     n_trades: int
     n_settled: int
     open_cost: Dollars
-    """What the still-open trades cost, fees included. Not in ``total``."""
+    """What the still-open trades cost, fees included."""
 
 
 class EquityPoint(Record):
-    """The account at one moment, after every fill and settlement at that moment.
-
-    ``cash`` and ``equity`` are the paper account's (``pmfa.execution.portfolio``):
-    cash is the bankroll less what was paid for fills, plus the dollar returned
-    by each YES/NO pair netted in one market, plus what settlements paid out.
-    ``equity`` carries open holdings at what their contracts cost, so a fill
-    lowers equity only by its fee (and a netting fill by the pairs' gain or
-    loss) and a settlement moves it by the holding's result. There are no
-    price marks here.
-
-    When several changes share a moment (the markets of one event settling
-    together, say), there is one point for all of them; ``kind``,
-    ``episode_id`` and ``market_ticker`` are those of the last change applied.
-    """
+    """The account at one moment, after every fill and settlement at that moment."""
 
     at: UtcTime
     kind: Literal["fill", "settlement"]
@@ -64,10 +41,7 @@ class EquityPoint(Record):
 
 
 class Drawdown(Record):
-    """The largest fall of equity from a running peak, as a fraction of that peak and in dollars.
-
-    The two are maximized separately, so they can come from different troughs.
-    """
+    """The largest fall of equity from a running peak, as a fraction of that peak and in dollars."""
 
     fraction: Decimal
     dollars: Dollars
@@ -92,10 +66,7 @@ def trade_pnl(trade: TradeRow) -> Decimal | None:
 
 
 def pnl_summary(trades: Sequence[TradeRow]) -> PnlSummary:
-    """Realized P&L after fees per market, per event, and in total.
-
-    The total is the P&L against not trading, since not trading earns zero.
-    """
+    """Realized P&L after fees per market, per event, and in total."""
     by_market: dict[str, Decimal] = defaultdict(lambda: ZERO)
     by_event: dict[str, Decimal] = defaultdict(lambda: ZERO)
     total = fees = open_cost = ZERO
@@ -122,22 +93,7 @@ def pnl_summary(trades: Sequence[TradeRow]) -> PnlSummary:
 
 
 def equity_curve(trades: Sequence[TradeRow], bankroll: Decimal) -> list[EquityPoint]:
-    """The account at every distinct fill or settlement time, in time order, from ``bankroll``.
-
-    Each point is the paper account's own accounting
-    (``pmfa.execution.portfolio.account(..., as_of=t)``) over the trades as
-    fills and their markets' settlements, so the curve and the account cannot
-    disagree. Cash falls by a trade's cost at its fill and rises by the payout
-    at settlement; equity carries open holdings at cost, so it falls by the fee
-    at a fill and moves by the result at settlement. YES and NO in one market
-    net as they do on the account: buying the other side closes contracts one
-    for one and realizes a dollar per closed pair at that fill, so a hedge
-    whose prices do not sum to one shows its gain or loss when the second leg
-    fills, not at settlement. Every change at one time is applied before that
-    time's single point is taken: a winning and a losing leg settling together
-    never shows a trough that did not exist. Once everything settles, equity
-    equals cash.
-    """
+    """The account at every distinct fill or settlement time, in time order, from ``bankroll``."""
     fills = [
         Fill(
             fill_id=f"trade-{i}",
@@ -161,8 +117,7 @@ def equity_curve(trades: Sequence[TradeRow], bankroll: Decimal) -> list[EquityPo
             settled[t.market_ticker] = (t.market_ticker, t.result, t.settled_at)
     settlements = list(settled.values())
 
-    # The last change applied at each moment names the point: fills first, then
-    # settlements, each in input order.
+    # The last change at each moment (fills first, then settlements) names the point.
     changes: list[tuple[UtcTime, int, int, TradeRow]] = []
     for i, t in enumerate(trades):
         changes.append((t.filled_at, 0, i, t))

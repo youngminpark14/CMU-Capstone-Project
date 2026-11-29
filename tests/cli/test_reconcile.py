@@ -1,9 +1,4 @@
-"""``pmfa reconcile`` and the unknown-outcome lines of ``pmfa shadow``, ``review`` and ``report-status``.
-
-Each invocation builds a new world over the same files, as separate processes would;
-the exchange (a paper account standing in for the exchange's own record) and the count
-of orders sent to it outlive them, as a real exchange does.
-"""
+"""``pmfa reconcile`` and the unknown-outcome lines of shadow, review and report-status."""
 
 from __future__ import annotations
 
@@ -30,8 +25,7 @@ def invoke(*args: str):  # type: ignore[no-untyped-def]
 
 
 class Exchange:
-    """What outlives one invocation: the exchange's record, what was sent to it, and how
-    many lookups the next invocation's exchange fails."""
+    """State kept across invocations: the exchange's record, sent orders, lookups to fail."""
 
     def __init__(self) -> None:
         self.account: Any = None
@@ -207,8 +201,7 @@ def test_an_episode_that_died_while_sending_is_listed_and_settled_when_named(liv
         assert store.get_episode(episode.episode_id).exit is Exit.EXECUTED
     assert episode.episode_id not in invoke("report-status").output
 
-    # A finished episode whose proposal was left approved (an error after the approval does
-    # that) sent no order that could still stand: the refusal must not say one may have been.
+    # A finished episode left with an approved proposal sent no order that could still stand.
     with shadow_store() as store:
         store.set_proposal_status(pid, ProposalStatus.APPROVED)
     late = invoke("review", "approve", pid)

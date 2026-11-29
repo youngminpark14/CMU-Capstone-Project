@@ -1,4 +1,4 @@
-"""The market's price as the backtest scores it: the mid, else the last trade kept inside the quote."""
+"""The market's scored price: the mid, else the last trade kept inside the quote."""
 
 from __future__ import annotations
 

@@ -1,18 +1,4 @@
-"""Embedders: text in, unit vectors out.
-
-Two implementations share one small interface:
-
-- ``HashingEmbedder`` is the default. Hashed word and character n-gram features,
-  sublinear term frequency, L2 normalisation, fixed dimension. It needs numpy
-  only, downloads nothing, and gives the same vectors in every process, which is
-  what tests and replay need.
-- ``MiniLMEmbedder`` is the local ONNX ``all-MiniLM-L6-v2`` sentence model that
-  ships with chromadb. It is better at paraphrase and is imported lazily.
-
-Every embedder has a name and a version. An index records the ``identity`` of
-the embedder that built it and refuses to be opened with another, because
-vectors from two embedders are not comparable.
-"""
+"""Embedders: text in, unit vectors out."""
 
 from __future__ import annotations
 
@@ -53,7 +39,7 @@ class Embedder(Protocol):
         ...
 
     def embed(self, texts: list[str]) -> np.ndarray:
-        """An array of shape ``(len(texts), dimension)`` with unit rows (zero rows for empty text)."""
+        """A ``(len(texts), dimension)`` array of unit rows, zero rows for empty text."""
         ...
 
 
@@ -69,12 +55,12 @@ is it its of on or our she so than that the their them then there these they thi
 we were what when which while who will with would you your"""
 
 STOPWORDS = frozenset(_STOPWORD_TEXT.split())
-"""Function words carry no topic, so they are left out of the features."""
+"""Function words left out of the features."""
 
 
 @lru_cache(maxsize=262_144)
 def _bucket(feature: str, dimension: int) -> tuple[int, float]:
-    """A stable bucket and sign for a feature: blake2b, never Python's salted ``hash()``."""
+    """A stable bucket and sign for a feature, from a blake2b hash."""
     digest = hashlib.blake2b(feature.encode("utf-8"), digest_size=8).digest()
     value = int.from_bytes(digest, "little")
     sign = 1.0 if (value >> 63) & 1 else -1.0
@@ -82,16 +68,7 @@ def _bucket(feature: str, dimension: int) -> tuple[int, float]:
 
 
 class HashingEmbedder:
-    """Deterministic hashed n-gram features: the default embedder for tests, replay and backtests.
-
-    Word unigrams and bigrams (function words removed) fill one half of the
-    vector, character n-grams of the remaining words fill the other. Each half is
-    built from sublinear term frequencies (``1 + log tf``) with signed feature
-    hashing and normalised on its own, then weighted so the cosine of two
-    vectors is ``word_weight`` times the word cosine plus the rest times the
-    character cosine. Character n-grams catch inflections ("raise", "raised");
-    word features keep unrelated texts that share letters far apart.
-    """
+    """Deterministic hashed n-gram embedder, the default for tests, replay and backtests."""
 
     name = "hashing"
     version = "1"
@@ -158,14 +135,7 @@ MINILM_CACHE_ENV = "PMFA_MINILM_CACHE"
 
 
 class MiniLMEmbedder:
-    """The local ONNX all-MiniLM-L6-v2 sentence model that ships with chromadb.
-
-    chromadb downloads the model archive on first use into
-    ``~/.cache/chroma/onnx_models/all-MiniLM-L6-v2`` (or ``cache_dir``, or
-    ``$PMFA_MINILM_CACHE``). With ``allow_download=False`` a missing model is an
-    error instead of a download. The model reads at most 256 word pieces per
-    text, so passages of 250 words are embedded mostly whole.
-    """
+    """The local ONNX all-MiniLM-L6-v2 sentence model that ships with chromadb."""
 
     name = "minilm"
     version = "all-MiniLM-L6-v2-onnx"

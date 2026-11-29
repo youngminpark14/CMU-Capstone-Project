@@ -1,15 +1,4 @@
-"""Bootstrap confidence intervals clustered by event.
-
-Markets within one event are correlated: a Fed meeting has five markets and one
-CPI event carried 21, and they all resolve on the same number. Resampling
-markets would treat them as independent and overstate the sample, so every
-interval here resamples whole events (clusters) with replacement and keeps each
-event's rows together. With fewer than two events there is nothing to resample
-between, and the bounds are ``None`` rather than a made-up interval.
-
-The interval is the percentile interval of the resampled statistic. Draws use
-NumPy's seeded generator, so the same seed gives the same interval.
-"""
+"""Bootstrap confidence intervals clustered by event."""
 
 from __future__ import annotations
 
@@ -39,7 +28,7 @@ class Interval(Record):
 
 
 class DollarInterval(Record):
-    """The same, for a dollar amount."""
+    """A dollar estimate with a clustered bootstrap interval."""
 
     estimate: Dollars
     lower: Dollars | None
@@ -152,11 +141,7 @@ def skill_interval(
     level: float = 0.95,
     abstain_as_market: bool = False,
 ) -> Interval:
-    """Brier skill against the market with an interval that resamples events.
-
-    Each resample computes skill on its own rows, agent and market alike. A
-    resample whose market Brier is zero has no skill and is left out.
-    """
+    """Brier skill against the market with an interval that resamples events."""
     return _forecast_interval(
         rows,
         skill_of,
@@ -174,10 +159,7 @@ def pnl_interval(
     samples: int = 2000,
     level: float = 0.95,
 ) -> DollarInterval:
-    """Total realized P&L after fees with an interval that resamples events.
-
-    Only settled trades count, as in ``pnl_summary``; ``n_rows`` is their number.
-    """
+    """Total realized P&L after fees with an interval that resamples events."""
     settled = [(t.event_ticker, pnl) for t in trades if (pnl := trade_pnl(t)) is not None]
     clusters = _clusters(settled, lambda s: s[0])
 

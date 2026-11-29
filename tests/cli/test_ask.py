@@ -1,8 +1,4 @@
-"""``pmfa ask``: the command line around one asked run, on the constructed Bitcoin world.
-
-The world and the Coinbase answers are the constructed ones of ``tests.live.ask_support``,
-put behind ``build_world`` and the snapshot's fetcher; nothing touches the network.
-"""
+"""``pmfa ask``: the command line around one asked run, on the constructed Bitcoin world."""
 
 from __future__ import annotations
 

@@ -15,11 +15,7 @@ from pmfa.evaluation.metrics import (
 
 from .factories import frow
 
-# Three rows, worked by hand:
-#   p=0.8, price=0.6, YES: agent (0.8-1)^2 = 0.04, market (0.6-1)^2 = 0.16
-#   p=0.3, price=0.5, NO:  agent (0.3-0)^2 = 0.09, market (0.5-0)^2 = 0.25
-#   p=0.6, price=0.7, NO:  agent (0.6-0)^2 = 0.36, market (0.7-0)^2 = 0.49
-# agent Brier = 0.49 / 3, market Brier = 0.90 / 3, skill = 1 - 0.49 / 0.90 = 41/90
+# Agent errors 0.04 + 0.09 + 0.36, market 0.16 + 0.25 + 0.49: skill 1 - 0.49 / 0.90 = 41/90.
 ROWS = [
     frow(0.8, 0.6, True, event="A", market="A-1"),
     frow(0.3, 0.5, False, event="A", market="A-2"),
@@ -56,9 +52,7 @@ def test_empty_rows_have_no_scores():
     assert expected_calibration_error([]) is None
 
 
-# One confident correct forecast and one abstention on a coin-flip market that went NO:
-#   row 1: p=0.9, price=0.5, YES: agent 0.01, market 0.25
-#   row 2: abstained, price=0.5, NO: market 0.25
+# Row 1 scores agent 0.01, market 0.25; row 2 abstains on a 0.5 market that went NO.
 ABSTAIN = [frow(0.9, 0.5, True, market="A-1"), frow(None, 0.5, False, market="A-2")]
 
 
@@ -70,8 +64,7 @@ def test_abstentions_dropped_score_only_the_answered_rows():
 
 
 def test_abstain_as_market_scores_the_abstention_at_the_market_price():
-    # Row 2 scored as p=0.5: agent (0.01 + 0.25)/2 = 0.13, market (0.25 + 0.25)/2 = 0.25,
-    # skill = 1 - 0.26/0.50 = 0.48: abstaining no longer flatters the score.
+    # Row 2 scored as p=0.5: agent 0.13, market 0.25, skill = 1 - 0.26/0.50 = 0.48.
     assert brier_score(ABSTAIN, abstain_as_market=True) == pytest.approx(0.13)
     assert brier_skill(ABSTAIN, abstain_as_market=True) == pytest.approx(0.48)
     assert brier_skill(ABSTAIN, abstain_as_market=True) < brier_skill(ABSTAIN)

@@ -1,4 +1,4 @@
-"""The controller around the graph: pause and resume across objects, idempotency, the docs graph."""
+"""The controller around the graph: pause and resume across objects, idempotency, the drawing."""
 
 from __future__ import annotations
 
@@ -45,8 +45,7 @@ def test_a_pause_in_one_controller_resumes_in_a_second_built_over_the_same_files
     first_world.store.close()  # type: ignore[attr-defined]
     assert paused.status is EpisodeStatus.PENDING_REVIEW and paused.proposal is not None
 
-    # A second, independent world and controller: new store connection, new checkpointer,
-    # new models (no model is called after the pause), new clock.
+    # A second world and controller: new store, checkpointer, models and clock.
     second_world = file_world(file, tmp_path, hawkish_script(), seed=False)
     advance(second_world, 90)
     saver = open_checkpointer(checkpoints)
@@ -57,7 +56,7 @@ def test_a_pause_in_one_controller_resumes_in_a_second_built_over_the_same_files
     )
     with EpisodeController(second_world, checkpointer=saver) as second:
         record = second.resume(paused.episode_id, review)
-        again = second.resume(paused.episode_id, review)  # a second resume does nothing
+        again = second.resume(paused.episode_id, review)
     saver.conn.close()
 
     check_trace(record)
@@ -65,8 +64,7 @@ def test_a_pause_in_one_controller_resumes_in_a_second_built_over_the_same_files
     assert again == record
     [order] = second_world.store.list_orders()
     assert order.requested_contracts == paused.proposal.contracts
-    assert record.usage.calls == paused.usage.calls  # the meter of the pausing process is kept
-    # The trace continues where the first process left it, numbered without gaps.
+    assert record.usage.calls == paused.usage.calls
     assert record.trace[: len(paused.trace)] == paused.trace
 
 
@@ -110,8 +108,7 @@ def test_a_paused_episode_keeps_its_thread_until_resumed():
 
 
 class Crashing:
-    """An executor whose ``place`` dies like the process would: after the inner executor
-    placed (and stored) the order, or before anything is sent. Only the first call dies."""
+    """An executor whose first ``place`` dies after placing the order or before sending it."""
 
     def __init__(self, inner, *, after_placing: bool) -> None:
         self._inner = inner
@@ -212,7 +209,7 @@ def continue_with(then: str, controller, world, paused):
         return controller.resume(paused.episode_id, rejection(paused, world))
     if then in ("expire", "expire_late"):
         return controller.expire(paused.episode_id)
-    if then == "reconcile":  # a person names the episode: pmfa reconcile --episode
+    if then == "reconcile":
         return controller.reconcile(paused.episode_id)
     assert then == "run"
     return controller.run(world.file.trigger)
@@ -223,8 +220,7 @@ CONTINUATIONS = ["approve", "reject", "expire", "expire_late", "run", "reconcile
 
 @pytest.mark.parametrize("then", CONTINUATIONS)
 def test_a_continued_episode_that_died_before_sending_sends_nothing(then):
-    """Whatever the operator does next, the stale approval is never acted on: the order
-    was not sent, so the proposal is cancelled and the episode ends in error."""
+    """A continuation cancels the proposal, sends nothing, and ends the episode in error."""
     world = crashing(
         make_world(fed_file(), hawkish_script(), policy=ReviewPolicy.PAUSE), after_placing=False
     )
@@ -236,7 +232,7 @@ def test_a_continued_episode_that_died_before_sending_sends_nothing(then):
     check_trace(record)
     assert world.executor.calls == 1  # the attempt that died; the continuation placed nothing
     assert record.exit is Exit.ERROR and "the exchange lists no order" in record.exit_detail
-    assert "before the order was sent" not in record.exit_detail  # it may have been sent and lost
+    assert "before the order was sent" not in record.exit_detail
     assert record.status is EpisodeStatus.DONE and again == record
     assert world.store.list_orders() == [] and record.orders == []
     assert world.store.get_proposal(paused.proposal.proposal_id)[1] is ProposalStatus.CANCELLED
@@ -244,8 +240,7 @@ def test_a_continued_episode_that_died_before_sending_sends_nothing(then):
 
 @pytest.mark.parametrize("then", CONTINUATIONS)
 def test_a_continued_episode_that_died_after_sending_records_its_order_and_sends_no_other(then):
-    """The order went out before the process died: a continuation records it (a reject or
-    an expiry cannot unsend it) and places nothing more."""
+    """A continuation records the order sent before the crash and places nothing more."""
     world = crashing(
         make_world(fed_file(), hawkish_script(), policy=ReviewPolicy.PAUSE), after_placing=True
     )
@@ -262,8 +257,7 @@ def test_a_continued_episode_that_died_after_sending_records_its_order_and_sends
 
 
 class ExchangeThenDies:
-    """Sends the order to a separate account standing in for the exchange, then dies
-    before anything reaches the local store. ``find_order`` asks the exchange."""
+    """Sends the order to a stand-in exchange account, then dies before storing it locally."""
 
     def __init__(self, inner, exchange, *, lookup_fails: bool = False) -> None:
         self._inner = inner
@@ -324,7 +318,7 @@ def test_a_continuation_whose_order_lookup_fails_sends_nothing_and_waits_with_th
         assert "503" in record.trace[-1].data["detail"]
         assert world.store.list_orders() == []
 
-        # The exchange answers again: the order it holds is recorded, and none is sent.
+        # The exchange answers again.
         world.executor.lookup_fails = False
         advance(world, 300)
         record = controller.reconcile(paused.episode_id)
@@ -337,8 +331,7 @@ def test_a_continuation_whose_order_lookup_fails_sends_nothing_and_waits_with_th
 
 @pytest.mark.parametrize("then", ["approve", "run"])
 def test_a_failed_lookup_does_not_cancel_the_proposal_as_never_sent(then):
-    # The order was sent before the process died, and the lookup cannot reach the exchange:
-    # the outcome is unknown, so the proposal must not be closed as if nothing was placed.
+    # The order was sent before the process died, and the lookup cannot reach the exchange.
     world = exchange_world(lookup_fails=True)
     controller, paused = approved_then_died(world)
     with controller:
@@ -353,8 +346,7 @@ def test_a_failed_lookup_does_not_cancel_the_proposal_as_never_sent(then):
 
 
 class Recording:
-    """An executor that keeps every intent it is asked to place. ``find_order`` asks
-    ``exchange``, a separate account standing in for the exchange's own record."""
+    """An executor that keeps every intent it is asked to place."""
 
     def __init__(self, inner, exchange) -> None:
         self._inner = inner
@@ -385,10 +377,7 @@ def recording_world():
 
 
 def test_a_first_run_finds_an_order_already_placed_under_its_client_order_id_and_sends_no_other():
-    """The client order id is a function of the episode and its proposal, so the same
-    trigger always builds the same one. When the exchange already holds an order under
-    it (a run that sent the order and lost every local trace of it), a first run of
-    execute records that order instead of sending another."""
+    """The same trigger always builds the same client order id."""
     first_world = recording_world()
     with EpisodeController(first_world) as controller:
         first = controller.run(first_world.file.trigger)

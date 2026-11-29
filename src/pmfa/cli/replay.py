@@ -1,15 +1,4 @@
-"""``pmfa replay`` and ``pmfa trace``: print an episode from trigger to decision.
-
-``pmfa replay PATH`` runs one recorded episode offline (no account, key or
-network) and prints its full trace: a header saying what the episode is and
-where it came from, every trace step in order, the forecast against the market
-price with each cited passage's source, URL and publish time, the proposal, the gate's checks, the routing tier, the review card and
-decision, the orders and fills, and the exit. ``pmfa trace EPISODE_ID`` prints
-a stored episode from a state database in the same format.
-
-Output goes through rich; piped to a file it has no colour codes and a fixed
-width, so it reads the same in a terminal and in a text file.
-"""
+"""``pmfa replay`` and ``pmfa trace``: print an episode from trigger to decision."""
 
 from __future__ import annotations
 
@@ -46,7 +35,7 @@ def _console() -> Console:
 
 
 def _flush(console: Console) -> None:
-    """Write a piped console's text with trailing spaces trimmed (rich pads table cells)."""
+    """Write a piped console's text with trailing spaces trimmed."""
     buffer = console.file
     if isinstance(buffer, io.StringIO):
         lines = buffer.getvalue().splitlines()
@@ -189,15 +178,7 @@ def _labels(file: RecordedWorldFile | None) -> dict[str, str]:
 
 
 def is_last_trade(file: RecordedWorldFile | None, ticker: str, price: float) -> bool | None:
-    """Whether ``price``, the forecast-time price of ``ticker``, is a last trade, not a YES mid.
-
-    The pipeline takes the YES mid of the market's trigger-time book when the book
-    has both sides, else the market's own quote's mid when that has both sides,
-    else the last trade. This repeats that choice from the episode's recorded
-    inputs, so the forecast table can say which rows are trades. ``None`` when it
-    cannot tell: no recorded world (a stored episode), no such market, or a
-    recomputed price that does not match the one shown.
-    """
+    """Whether ``price``, the forecast-time price of ``ticker``, is a last trade, not a YES mid."""
     if file is None:
         return None
     market = next((m for e in file.events for m in e.markets if m.ticker == ticker), None)
@@ -239,7 +220,6 @@ def render_forecast(
     table.add_column("Option")
     table.add_column("Forecast", justify="right")
     table.add_column("Market price at as-of", justify="right")
-    # The mark sits in a column of its own, so the digits of every row stay aligned.
     table.add_column("", no_wrap=True)
     sources: list[bool | None] = []
     for ticker, probability in forecast.market_probabilities.items():
@@ -278,12 +258,7 @@ def render_forecast(
 
 
 def cited_passages(trace: list[TraceStep]) -> dict[str, dict[str, Any]]:
-    """Source, URL and publish time of each passage the trace's retrieval steps observed.
-
-    The forecast record stores only passage ids; the research step's observation
-    records each retrieved passage with its source, URL and publish time, so the
-    citations are read back from there.
-    """
+    """Source, URL and publish time of each passage the trace's retrieval steps observed."""
     found: dict[str, dict[str, Any]] = {}
     for step in trace:
         passages = (step.data or {}).get("passages")
@@ -310,7 +285,6 @@ def render_citations(console: Console, passage_ids: list[str], trace: list[Trace
             f"  - {escape(passage_id)} ({escape(str(passage.get('source', '')))}, "
             f"published {escape(str(passage.get('published_at', '')))})"
         )
-        # soft_wrap: a URL is printed whole on its own line, never folded.
         console.print(f"    {escape(str(passage.get('url', '')))}", soft_wrap=True)
 
 

@@ -191,7 +191,7 @@ def test_expire() -> None:
 
 
 def test_a_proposal_whose_order_outcome_is_unknown_cannot_be_decided_or_expired() -> None:
-    """Its order may stand on the exchange: no review or expiry may close it, even late."""
+    """No review or expiry closes a proposal whose order outcome is unknown, even late."""
     q, store, clock = queue()
     store.set_proposal_status("prop-1", ProposalStatus.OUTCOME_UNKNOWN)
     clock.set(proposal().expires_at + timedelta(minutes=5))

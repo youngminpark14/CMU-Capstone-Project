@@ -1,13 +1,4 @@
-"""The metrics of one backtest run, computed from its rows with the evaluation math.
-
-Nothing here reimplements a metric: Brier scores, skill, reliability, sample
-sizes and the clustered intervals come from ``metrics`` and ``bootstrap``; P&L,
-the equity curve and drawdown from ``pnl``; the episode tallies, the self-halts
-and the pruning summary from ``summary``. This module groups the rows (by
-system, by horizon, scoring pass against trading pass), says where each
-system's squared error comes from, and writes the result as one JSON document,
-``metrics.json``, which the report reads.
-"""
+"""The metrics of one backtest run, computed from its rows with the evaluation math."""
 
 from __future__ import annotations
 
@@ -34,7 +25,7 @@ METRICS_FILE = "metrics.json"
 
 
 class OrderPricing(Record):
-    """How the book an order met was priced: a one-minute candle, the hourly fallback, or nothing."""
+    """How the book an order met was priced: one-minute candle, hourly fallback, or none."""
 
     order_id: str
     episode_id: str
@@ -52,10 +43,7 @@ TOP_MARKETS = 3
 
 
 class ErrorShare(Record):
-    """One group of rows and its share of a system's summed squared error.
-
-    ``share`` is ``None`` when the summed error is zero, so there is nothing to share out.
-    """
+    """One group of rows and its share of a system's summed squared error."""
 
     name: str
     n_rows: int
@@ -64,12 +52,7 @@ class ErrorShare(Record):
 
 
 class ErrorConcentration(Record):
-    """Where a system's summed squared error comes from, over the rows its pooled Brier scores.
-
-    A Brier score is a mean, so a few confident misses can carry most of it. The
-    bands say whether the rows priced near 0 or 1 matter; the largest event and
-    markets say how much the score rests on one of them.
-    """
+    """Where a system's summed squared error comes from, over the rows its pooled Brier scores."""
 
     n_rows: int
     squared_error: float
@@ -97,11 +80,7 @@ def _share(name: str, errors: list[float], total: float) -> ErrorShare:
 
 
 def error_concentration(rows: Sequence[ForecastRow]) -> ErrorConcentration | None:
-    """How one system's squared error splits by price band, event and market; ``None`` with no row.
-
-    It covers exactly the rows the pooled answered Brier score uses: every
-    horizon, abstentions dropped.
-    """
+    """One system's squared error split by price band, event and market; ``None`` with no row."""
     scored = scored_rows(rows)
     if not scored:
         return None
@@ -166,11 +145,7 @@ def compute_metrics(
     systems: dict[str, str],
     config: Config,
 ) -> dict[str, Any]:
-    """Every number the report shows, as plain JSON. ``notes`` is the abstention note of each row.
-
-    ``episodes`` must be in the order the run made them, each pass in the order
-    it ran: the self-halt of a pass is its first halted episode in that order.
-    """
+    """Every number the report shows, as plain JSON."""
     if len(notes) != len(rows):
         raise ValueError("one note per row")
     out: dict[str, Any] = {"systems": {}, "news": {}, "reliability": {}, "abstentions": {}}

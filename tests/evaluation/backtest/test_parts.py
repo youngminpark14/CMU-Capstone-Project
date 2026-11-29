@@ -1,4 +1,4 @@
-"""The parts of the backtest on their own: schedule, resolver, baselines conversion, report, publishing."""
+"""The backtest's parts on their own: schedule, resolver, baselines, report, publishing."""
 
 from __future__ import annotations
 
@@ -188,7 +188,7 @@ def test_publish_copies_exactly_the_committed_set(full_run: FullRun, tmp_path: P
 @pytest.mark.parametrize(
     ("named", "why"),
     [
-        ({"hold": 0.6}, "sum to 0.600, not 1"),  # a partial answer is not rescaled to certainty
+        ({"hold": 0.6}, "sum to 0.600, not 1"),
         ({"hold": 2.0, "cut_25": 2.0}, "sum to 4.000, not 1"),
         ({"hold": float("nan"), "cut_25": 1.0}, "not a finite number"),
     ],
@@ -239,7 +239,7 @@ def test_an_out_of_range_probability_is_clamped_with_a_note() -> None:
 def test_a_run_answered_by_supplied_models_is_not_published_as_a_result(
     full_run: FullRun, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Scripted answers (a test, or a rehearsal) are not results, so publishing is refused."""
+    """Publishing a run answered by scripted models is refused."""
     from typer.testing import CliRunner
 
     from pmfa.cli.app import app
@@ -249,7 +249,7 @@ def test_a_run_answered_by_supplied_models_is_not_published_as_a_result(
     assert full_run.manifest.models_source == "supplied"
     with pytest.raises(ValueError, match="not a result"):
         publish_run(full_run.run_dir, "x", root=tmp_path / "runs")
-    assert not (tmp_path / "runs").exists()  # refused before anything was written
+    assert not (tmp_path / "runs").exists()
     # The command line has no way to override the refusal.
     monkeypatch.chdir(tmp_path)
     result = CliRunner().invoke(app, ["report", str(full_run.run_dir), "--publish", "x"])
@@ -276,7 +276,7 @@ def test_published_outputs_list_exactly_what_was_copied(full_run: FullRun, tmp_p
 def test_a_scores_only_publication_leaves_out_the_rows_and_the_traces_and_says_so(
     full_run: FullRun, tmp_path: Path
 ) -> None:
-    """The per-forecast table and the traces hold exchange prices; scores only leaves them home."""
+    """A scores-only publication leaves out the per-forecast table and the traces."""
     from pmfa.evaluation.manifest import read_manifest
     from pmfa.evaluation.report import SCORES_ONLY_NOTE, build_report, publish_run
 
@@ -290,7 +290,7 @@ def test_a_scores_only_publication_leaves_out_the_rows_and_the_traces_and_says_s
     manifest = read_manifest(target)
     assert set(manifest.outputs) == published
     assert SCORES_ONLY_NOTE in manifest.notes
-    assert (full_run.run_dir / "forecasts.csv").exists()  # the rows stay in the run directory
+    assert (full_run.run_dir / "forecasts.csv").exists()
 
     # The published report says what was left out and points at no file that is not there.
     report = (target / "report.md").read_text()
@@ -324,7 +324,7 @@ def test_a_scores_only_publication_leaves_out_the_rows_and_the_traces_and_says_s
 def test_a_scores_only_publication_leaves_out_what_gives_fill_or_market_prices(
     full_run: FullRun, tmp_path: Path
 ) -> None:
-    """Cash at each fill, P&L by market, and one market's squared error each give its prices."""
+    """Scores only leaves out cash at each fill, P&L by market, and per-market squared error."""
     import json
 
     from pmfa.evaluation.report import build_report, publish_run
@@ -348,8 +348,7 @@ def test_a_scores_only_publication_leaves_out_what_gives_fill_or_market_prices(
     assert "split by the forecast probability." in error_section
     assert "by event and by market is left out of a scores-only publication" in error_section
 
-    # A profit and its fees have one solution in whole contracts and cent prices, and an
-    # interval over two events is twice each event's result. So no dollar result is told.
+    # No dollar figure of the trading result is published.
     pnl, kept = published["pnl"], local["pnl"]
     assert kept["summary"]["n_trades"] == pnl["summary"]["n_trades"] == 2
     assert pnl["withheld"] == {"why": "scores only", "result": "a gain"}
@@ -368,9 +367,7 @@ def test_a_scores_only_publication_leaves_out_what_gives_fill_or_market_prices(
     assert "The simulation made 2 fill(s), and its realized result after fees was a gain" in trading
     assert "fewer than ten" not in report and "fewer than 10" not in report
 
-    # The market's forecasts are exchange prices, so a bin of its table with fewer than five
-    # would show single prices. The other systems' bins are their own forecasts and stay. The
-    # table that scores abstentions as the market keeps only its count, for every system.
+    # Market bins under five forecasts withhold their mean; abstain-as-market keeps only a count.
     small = large = 0
     for system, tables in local["reliability"].items():
         mine_all, theirs_all = tables["answered"], published["reliability"][system]["answered"]
@@ -398,7 +395,7 @@ def test_a_scores_only_publication_leaves_out_what_gives_fill_or_market_prices(
     assert "that table is in `metrics.json`" in " ".join(local_report(full_run).split())
     for ticker in local["pnl"]["summary"]["by_market"]:
         assert ticker not in report
-    assert json.loads((full_run.run_dir / "metrics.json").read_text()) == local  # left as it was
+    assert json.loads((full_run.run_dir / "metrics.json").read_text()) == local
 
 
 def local_report(full_run: FullRun) -> str:
@@ -435,14 +432,14 @@ def _pnl_metrics(fills: int, total: str = "12.34") -> dict:
 def test_scores_only_withholds_every_dollar_result_whatever_the_number_of_fills(
     fills: int,
 ) -> None:
-    """A tier or an event can hold one fill however many there are, so no count is enough."""
+    """Every dollar result is withheld however many fills the run made."""
     from pmfa.evaluation.report import _scores_only_metrics
 
     pnl = _scores_only_metrics(_pnl_metrics(fills))["pnl"]
     assert pnl["withheld"] == {"why": "scores only", "result": "a gain"}
     for block in (pnl["summary"], pnl["by_routing"]["auto"]):
         assert [block[k] for k in ("total", "fees", "open_cost")] == [None, None, None]
-        assert block["n_trades"] == block["n_settled"] == fills  # the counts stay
+        assert block["n_trades"] == block["n_settled"] == fills
         assert "by_market" not in block and "by_event" not in block
     assert pnl["by_routing"]["auto"]["n_fills"] == fills
     assert pnl["max_drawdown"] == {"fraction": None, "dollars": None}
@@ -457,7 +454,7 @@ def test_scores_only_withholds_every_dollar_result_whatever_the_number_of_fills(
 def test_the_calibration_error_is_withheld_when_it_would_give_back_the_one_withheld_mean(
     small_bins: int, ece_kept: bool
 ) -> None:
-    """The error is a count-weighted sum over the bins, so with one unknown mean it gives it."""
+    """The calibration error is withheld when exactly one bin mean is withheld."""
     from pmfa.evaluation.report import _scores_only_metrics
 
     def bin_(count: int) -> dict:
@@ -476,7 +473,7 @@ def test_the_calibration_error_is_withheld_when_it_would_give_back_the_one_withh
     ]
     assert out["answered"]["ece"] == (0.137 if ece_kept else None)
     assert out["abstain_as_market"] == {"n_rows": 15 + small_bins}
-    # Another system's bins hold its own forecasts, not prices: its answered table stays whole.
+    # Another system's answered table stays whole.
     other = published["reliability"]["pipeline"]
     assert other["answered"] == tables["answered"]
     assert other["abstain_as_market"] == {"n_rows": 15 + small_bins}
@@ -490,7 +487,7 @@ def test_scores_only_with_no_fill_has_no_dollar_result_to_withhold() -> None:
 
 
 def test_a_self_halt_reason_keeps_only_the_name_of_a_stop_that_states_dollars() -> None:
-    """The daily loss stop and the drawdown state the day's starting and the peak equity."""
+    """Only the daily loss stop and the drawdown reasons are cut to their names."""
     from pmfa.evaluation.report import _scores_only_metrics
 
     loss = (
@@ -521,11 +518,7 @@ def test_a_self_halt_reason_keeps_only_the_name_of_a_stop_that_states_dollars() 
 
 
 def _rows_without(rows: list, system: str | None, horizon: int | None, *, drop: bool) -> list:
-    """``rows`` with ``system``'s forecasts for the fixture's Fed event at ``horizon`` taken out.
-
-    ``drop`` removes the rows (the point was not run); otherwise they become abstentions,
-    as after a failed call. ``horizon`` None means the news-triggered forecasts.
-    """
+    """``rows`` with ``system``'s forecasts for the fixture's Fed event at ``horizon`` taken out."""
     out = []
     for r in rows:
         hit = (
@@ -564,7 +557,7 @@ def _rows_without(rows: list, system: str | None, horizon: int | None, *, drop: 
 def test_a_run_in_which_a_system_lacks_a_few_forecasts_is_refused_as_scores_only(
     full_run: FullRun, change: str, refused: str
 ) -> None:
-    """The difference between two systems' market scores gives the prices on what one lacks."""
+    """A system lacking a few forecasts the others answered blocks a scores-only publication."""
     from pmfa.evaluation.backtest import read_forecasts
     from pmfa.evaluation.report import scores_only_refusal
 
@@ -588,7 +581,7 @@ def test_a_run_in_which_a_system_lacks_a_few_forecasts_is_refused_as_scores_only
 
 
 def _ladder_rows(full_run: FullRun, unanswered: dict[str, range]) -> list:
-    """Three systems on one 30-market event at one horizon; each leaves the given markets unanswered."""
+    """Three systems on one 30-market event at one horizon, leaving the given markets unanswered."""
     from pmfa.evaluation.backtest import read_forecasts
 
     template = next(row for row, _ in read_forecasts(full_run.run_dir / "forecasts.csv"))
@@ -679,5 +672,5 @@ def test_a_refused_scores_only_publication_writes_and_deletes_nothing(
     assert "not published: this run cannot be published as scores only: prompt_only" in printed
     assert "Keep it unpublished" in printed
     assert "without --scores-only" not in printed and "per-forecast table" not in printed
-    assert [p.name for p in earlier.iterdir()] == ["report.md"]  # the earlier one is left as it was
+    assert [p.name for p in earlier.iterdir()] == ["report.md"]
     assert (earlier / "report.md").read_text() == "an earlier publication"

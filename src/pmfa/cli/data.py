@@ -1,13 +1,4 @@
-"""``pmfa data``: rebuild the frozen data (corpus and snapshot) and show what it holds.
-
-``pmfa data build`` rebuilds both halves in one command: the evidence corpus
-(Federal Reserve and BLS documents plus the release calendar) and the exchange
-snapshot (events, markets, results and candles of the followed series). Both
-go under ``config.paths`` (``data/``, ignored by git). ``pmfa data status``
-prints both manifests.
-
-Imports happen inside the commands, so ``pmfa --help`` stays fast.
-"""
+"""``pmfa data``: rebuild the frozen data (corpus and snapshot) and show what it holds."""
 
 from __future__ import annotations
 

@@ -1,4 +1,4 @@
-"""From five quantiles to ladder probabilities: interpolation, the tail rule, the half-step shift."""
+"""Five quantiles to ladder probabilities: interpolation, the tail rule, the half-step shift."""
 
 from __future__ import annotations
 

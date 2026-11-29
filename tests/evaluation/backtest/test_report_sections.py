@@ -1,8 +1,4 @@
-"""The report's statements on where the error comes from, self-halts and late starts.
-
-Each is read from ``metrics.json``; a run whose metrics predate a block must
-still build, with that part left out.
-"""
+"""The report's statements on where the error comes from, self-halts and late starts."""
 
 from __future__ import annotations
 
@@ -55,8 +51,7 @@ def test_the_error_section_shows_each_scored_systems_bands_and_largest_parts(
         3, metrics["systems"]["market"]["by_horizon"]["all"]["n_markets_in_rows"]
     )
 
-    # The pipeline also forecast in the trading pass; those news rows are not
-    # in its pooled Brier score, so they must not be in its block either.
+    # The pipeline's news rows from the trading pass are not in its error block.
     pipeline = metrics["systems"]["pipeline"]
     assert any(r["horizon_days"] is None for r in _rows(run_dir, "pipeline"))
     assert (
@@ -73,9 +68,7 @@ def test_the_error_section_shows_each_scored_systems_bands_and_largest_parts(
     assert "rests heavily on that event" in section
 
 
-# A block made by hand, so the printed numbers can be checked against known
-# values. Summed squared error 2.0 over 10 rows: below 0.10, 1 row, 0.02 (1.0%);
-# 0.10 to 0.90, 3 rows, 0.902 (45.1%); above 0.90, 6 rows, 1.078 (53.9%).
+# Summed squared error 2.0 over 10 rows: 1.0%, 45.1% and 53.9% across the three bands.
 HAND_BLOCK = {
     "n_rows": 10,
     "squared_error": 2.0,
@@ -112,8 +105,7 @@ def test_the_error_section_prints_the_blocks_numbers(full_run: FullRun, tmp_path
     ) in section
 
 
-# Two self-halt blocks made by hand, different in every value, so a part of the
-# report that prints the other pass's block is caught.
+# Two hand-made self-halt blocks that differ in every value.
 SCORING_HALT = {
     "first_trigger_id": "schedule:EV-CPI:7d",
     "first_episode_id": "ep-4",

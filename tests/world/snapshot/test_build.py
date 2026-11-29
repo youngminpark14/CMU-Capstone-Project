@@ -66,7 +66,6 @@ def test_ranges_follow_open_time_window_start_and_close(config: Config, tmp_path
     ranges = {(t, i): (lo, hi) for t, i, lo, hi in exchange.candle_calls}
     # A opened 2026-06-15, after window start minus 30 days: hourly from its open.
     assert ranges[(A, 60)] == (utc(2026, 6, 15, 14), JUL_CLOSE)
-    # Minute candles start at the window start.
     assert ranges[(A, 1)] == (WINDOW, JUL_CLOSE)
     # D opened after the window start: both intervals from its open.
     assert ranges[(D, 60)] == (utc(2026, 8, 1), AUG_CLOSE)
@@ -90,7 +89,7 @@ def test_minute_days_limits_one_minute_range(config: Config, tmp_path: Path) -> 
     ranges = {(t, i): (lo, hi) for t, i, lo, hi in exchange.candle_calls}
     assert ranges[(A, 1)] == (JUL_CLOSE - timedelta(days=5), JUL_CLOSE)
     assert ranges[(D, 1)] == (AUG_CLOSE - timedelta(days=5), AUG_CLOSE)
-    assert ranges[(A, 60)] == (utc(2026, 6, 15, 14), JUL_CLOSE)  # hourly unchanged
+    assert ranges[(A, 60)] == (utc(2026, 6, 15, 14), JUL_CLOSE)
     assert manifest.minute_days == 5
     # The 2026-07-20 minute candles fall outside the last five days and are not stored.
     assert store.candles(A, 1, after=WINDOW, until=JUL_CLOSE) == []
@@ -124,7 +123,7 @@ def test_interrupted_build_resumes_where_it_stopped(config: Config, tmp_path: Pa
     assert len(done) == 3
 
     interrupted = SnapshotStore(path)
-    assert interrupted.manifest() is None  # the manifest is written only at the end
+    assert interrupted.manifest() is None
 
     second = FakeExchange()
     progress: list[str] = []

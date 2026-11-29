@@ -1,25 +1,4 @@
-"""Ports: the only ways an episode touches the outside.
-
-A *world* is one implementation of every port. A *run mode* is a choice of
-world. The episode pipeline is the same code in every mode; only what sits
-behind these protocols differs:
-
-    mode      exchange                 evidence          models          executor
-    replay    recorded snapshot        recorded corpus   cassettes       paper
-    backtest  frozen snapshot, as-of   frozen corpus     live, cached    paper
-    shadow    live production (read)   live feeds        live            paper, live book
-    demo      Kalshi demo              live feeds        live            demo exchange
-
-Rules every implementation follows:
-
-- **As-of.** Nothing published or priced after the as-of time may be returned.
-  ``Exchange`` reads are as of the world's clock. ``Evidence`` and ``Knowledge``
-  take ``as_of`` as a required keyword and filter inside the call.
-- **Read-only production.** The production exchange adapter implements
-  ``Exchange`` only. It has no order methods and loads no credentials.
-- **Record-only models.** ``Models.call`` takes an input record and returns a
-  validated output record. No role can call a tool.
-"""
+"""Ports: the only ways an episode touches the outside."""
 
 from __future__ import annotations
 
@@ -81,7 +60,7 @@ class Exchange(Protocol):
     def get_series(self, series_ticker: str) -> Series: ...
 
     def list_events(self, series_ticker: str, *, include_closed: bool = False) -> list[Event]:
-        """Events of a series with their markets. Open events only unless asked."""
+        """Events of a series with their markets."""
         ...
 
     def get_event(self, event_ticker: str) -> Event:
@@ -91,20 +70,17 @@ class Exchange(Protocol):
     def get_market(self, ticker: str) -> Market: ...
 
     def get_order_book(self, ticker: str) -> OrderBook:
-        """The book now. Snapshot worlds synthesize one level per side from the candle at the clock's time."""
+        """The book now."""
         ...
 
     def get_candles(
         self, ticker: str, *, start: datetime, end: datetime, interval_minutes: int
     ) -> list[Candle]:
-        """Candles whose period ends in ``(start, end]``. ``end`` is clamped to the clock's time."""
+        """Candles whose period ends in ``(start, end]``."""
         ...
 
     def liquidity_dollars(self, ticker: str, side: Side) -> Decimal:
-        """Dollars resting within the configured band of the touch on ``side``.
-
-        Snapshot worlds have no depth data and return a candle-volume proxy.
-        """
+        """Dollars resting within the configured band of the touch on ``side``."""
         ...
 
 
@@ -113,39 +89,26 @@ class Executor(Protocol):
     """Places immediate-or-cancel limit orders and reports holdings."""
 
     simulated: bool
-    """True for the paper executor. False only for the demo exchange."""
+    """True for the paper executor."""
 
     def balance(self) -> Balance: ...
 
     def positions(self, event_ticker: str | None = None) -> list[Position]: ...
 
     def execution_book(self, ticker: str) -> OrderBook:
-        """The book the pipeline decides with at execution time.
-
-        Live modes: the current book. Replay: the recorded execution-time book.
-        Backtest: the as-of book, so that no decision reads a price from after the
-        as-of time. What an order then fills against is the executor's own business:
-        in a backtest it is the first one-minute candle after the as-of time plus the
-        configured latency, on the conservative side, capped at a share of its volume.
-        """
+        """The book the pipeline decides with at execution time."""
         ...
 
     def place(self, intent: OrderIntent) -> OrderResult:
-        """Send one immediate-or-cancel limit order. The unfilled remainder is gone."""
+        """Send one immediate-or-cancel limit order."""
         ...
 
     def find_order(self, intent: OrderIntent) -> OrderResult | None:
-        """The order already placed for this intent's client order id, if there is one.
-
-        An episode uses it to reconcile after a crash or an exchange error, including
-        one whose order outcome is unknown, which asks again until it can be answered.
-        ``None`` means the exchange answered and lists no such order; raising
-        ``ExchangeError`` means it could not be asked. It never places anything.
-        """
+        """The order already placed for this intent's client order id, if there is one."""
         ...
 
     def cancel_all(self) -> int:
-        """Cancel every open order. Returns how many were cancelled."""
+        """Cancel every open order."""
         ...
 
 
@@ -170,7 +133,7 @@ class Evidence(Protocol):
 
 @runtime_checkable
 class Knowledge(Protocol):
-    """The three retrieval indexes. ``as_of`` is enforced inside every call."""
+    """The three retrieval indexes."""
 
     def search_events(self, query: str, *, as_of: datetime, k: int = 5) -> list[EventHit]:
         """Events open at ``as_of``: each series' next event to close first, then by similarity."""
@@ -195,11 +158,11 @@ class Knowledge(Protocol):
         ...
 
     def get_passages(self, passage_ids: list[str], *, as_of: datetime) -> list[Passage]:
-        """Passages by id. Ids that do not exist or postdate ``as_of`` are left out."""
+        """Passages by id."""
         ...
 
     def origins(self, passages: list[Passage], *, category: str) -> list[Origin]:
-        """The independent origins behind a set of passages, primary ones flagged for ``category``."""
+        """The independent origins behind passages, primary ones flagged for ``category``."""
         ...
 
 
@@ -210,20 +173,14 @@ class Models(Protocol):
     def call(
         self, task: RoleTask, payload: Record, *, episode_id: str, slot: ModelSlot | None = None
     ) -> ModelResult:
-        """Run one role call.
-
-        Raises ``BudgetExhausted`` instead of calling when an episode cap is
-        reached, ``RunBudgetExhausted`` when the run's dollar cap is reached,
-        and ``ModelOutputError`` when the answer and its one repair retry both
-        fail validation or the model refuses.
-        """
+        """Run one role call."""
         ...
 
     def usage(self, episode_id: str) -> Usage: ...
 
 
 class StateStore(Protocol):
-    """The durable state: one SQLite database. The MCP state server wraps the same methods."""
+    """The durable state: one SQLite database."""
 
     # -- episodes and traces
     def save_episode(self, episode: EpisodeRecord) -> None:
@@ -282,7 +239,7 @@ class StateStore(Protocol):
 
     def list_reviews(self) -> list[Review]: ...
 
-    # -- orders, fills, settlements (the paper portfolio is derived from these)
+    # -- orders, fills, settlements
     def save_order(self, order: OrderResult) -> None: ...
 
     def list_orders(self, *, episode_id: str | None = None) -> list[OrderResult]: ...

@@ -1,4 +1,4 @@
-"""Seam 2 properties of sizing, checked against arithmetic written out again here."""
+"""Properties of sizing, checked against independently written arithmetic."""
 
 from __future__ import annotations
 
@@ -91,7 +91,7 @@ def sizing_inputs(draw: st.DrawFn) -> SizingInputs:
     )
 
 
-# Independent arithmetic for the checks below.
+# Independent arithmetic for the property checks.
 
 
 def _p_side(inputs: SizingInputs, ticker: str, side: Side) -> D:
@@ -249,8 +249,7 @@ def test_a_market_needs_a_book_and_a_forecast():
     st.lists(st.integers(min_value=-2000, max_value=2000), min_size=1, max_size=8),
 )
 def test_the_gate_never_rejects_on_a_dollar_cap_what_sizing_sized_on_any_equity_path(inputs, moves):
-    """Whatever equity did since the day began, the risk state's caps base is the current
-    equity, the number sizing capped on, so a dollar cap never rejects sizing's proposal."""
+    """On any equity path since the day began, no gate dollar cap rejects sizing's proposal."""
     from datetime import timedelta
 
     from pmfa.decision import risk_state, trading_day_start

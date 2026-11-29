@@ -45,8 +45,7 @@ def test_ties_within_the_band_go_to_more_origins_then_fresher_evidence_then_scor
         _node("e", 0.10),
     ]
     order = [n.node_id for n in beam_order(nodes, 0.05)]
-    # c and b have more origins than a and are within 0.05 of it; c is fresher.
-    # d has the most origins but is outside the band until a, b and c are taken.
+    # c and b are within 0.05 of a with more origins, c fresher; d is outside the band.
     assert order == ["c", "b", "a", "d", "e", "f"]
     assert [n.node_id for n in beam_order(nodes, 0.0)] == ["a", "b", "c", "d", "e", "f"]
 

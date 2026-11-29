@@ -186,7 +186,7 @@ def test_build_corpus_writes_a_store_that_replays_as_of(config, fed_pages):
         "fed:fomcminutes20261028",
         "bls:cpi_release:2026-10",
     }
-    # Failures are reported, not hidden: two Fed pages missing, BLS refused for the other releases.
+    # Two Fed pages are missing and BLS refused the other releases.
     assert any("monetary20260916a" in f for f in manifest.failures)
     assert any(f.startswith("bls.gov:") for f in manifest.failures)
 

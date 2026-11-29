@@ -13,8 +13,7 @@ from pmfa.world.evidence.http import FetchError, PoliteFetcher
 
 from .conftest import FakeFetcher
 
-# Made-up text in the layout of a news.release page: one preformatted block, hard-wrapped
-# paragraphs, a fixed-width table. It is test data, not an official release.
+# Made-up text in the layout of a BLS news.release page: test data, not an official release.
 CPI_HTML = """<html><head><title>CPI</title></head><body>
 <div id="nav"><a href="/">Skip to content</a></div>
 <pre id="bodytext">
@@ -112,7 +111,7 @@ def test_refused_site_stops_after_one_request_and_names_what_is_missing(manual_d
         "bls:employment_situation:2026-10",
         "bls:cpi_release:2026-10",
     ]
-    assert len(fetcher.calls) == 1  # one refusal, then nothing more is requested
+    assert len(fetcher.calls) == 1
     (line,) = report.failures
     assert "cpi-2026-09" in line and "empsit-2026-09" in line and "cpi-2026-10" not in line
 

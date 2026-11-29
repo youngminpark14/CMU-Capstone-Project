@@ -1,10 +1,4 @@
-"""A recorded Kalshi for tests: fixture files served through ``httpx.MockTransport``.
-
-Routes match a method and a path (relative to ``/trade-api/v2``) and, when
-given, a subset of query parameters. Each route answers with a list of
-responses in turn (the last one repeats), so a test can script a 429 and then
-a success. Every request is recorded for assertions on what was sent.
-"""
+"""A recorded Kalshi for tests: fixture files served through ``httpx.MockTransport``."""
 
 from __future__ import annotations
 

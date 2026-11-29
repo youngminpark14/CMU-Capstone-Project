@@ -1,18 +1,4 @@
-"""The episode pipeline's steps, one method per graph node.
-
-``Pipeline`` closes over the ``World`` (the ports) and the state client. Graph
-state holds plain JSON only (ids, and records dumped with
-``model_dump(mode="json")``), so a paused episode survives a checkpoint written
-in one process and read in another. Every node returns a state update whose
-``goto`` names the next node; a node that ends the episode sets ``exit`` and
-goes to ``record``, which runs last on every path. An episode whose order's
-outcome is unknown has no exit yet: it waits in ``hold`` and ``reconcile``
-until a lookup by its client order id says what the exchange did.
-
-Shared state of the roles (tree nodes, beams, rejections) goes through the
-``StateClient``. Everything else (episodes, traces, forecasts, proposals,
-orders, the ledger) goes to the store directly.
-"""
+"""The episode pipeline's steps, one method per graph node."""
 
 from __future__ import annotations
 
@@ -110,7 +96,7 @@ EXCERPT_WORDS = 120
 
 
 class EpisodeState(TypedDict, total=False):
-    """Graph state: plain JSON values only, so it survives a checkpoint in another process."""
+    """Graph state: plain JSON values only."""
 
     episode_id: str
     mode: str
@@ -132,12 +118,9 @@ class EpisodeState(TypedDict, total=False):
     search: dict[str, Any] | None
     """The forecast engine's ``SearchState`` between beam steps."""
     sizing: dict[str, Any] | None
-    """``SizingInputs`` for the current proposal: books, holdings, bankroll. Read when the
-    forecast started, and read again (execution books) by the one recompute."""
+    """``SizingInputs`` for the current proposal: books, holdings, bankroll."""
     forecast_mids: dict[str, str | None] | None
-    """Each market's YES mid when the forecast started, as a decimal string. Nothing
-    overwrites it, the recompute included: it is the ledger's price at forecast time and
-    the base of routing's price-move check."""
+    """Each market's YES mid when the forecast started, as a decimal string."""
     refresh_books: bool
     recomputed: bool
     forecast: dict[str, Any] | None
@@ -150,25 +133,18 @@ class EpisodeState(TypedDict, total=False):
     review: dict[str, Any] | None
     fill_tagged: bool
     run_budget_exhausted: bool
-    """The run's dollar cap was reached: the controller re-raises after recording."""
+    """The run's dollar cap was reached."""
     usage: dict[str, Any] | None
-    """Model usage when the episode paused, so a resume in a fresh process keeps it."""
+    """Model usage when the episode paused."""
     continued: bool
-    """The controller is continuing a thread that stopped at ``execute`` (the process
-    died, or an exception escaped, after the approval): ``execute`` only reconciles."""
+    """A thread stopped at ``execute`` is being continued: ``execute`` only reconciles."""
 
 
 Node = Callable[[EpisodeState], dict[str, Any]]
 
 
 def episode_id_for(mode: RunMode, trigger: Trigger) -> str:
-    """The deterministic episode id: the same trigger at the same time gives the same id.
-
-    The run mode is deliberately not part of it. An episode recorded in a backtest
-    or a live mode then replays under the id it was recorded with, so the scenario
-    ids the roles saw come out the same and the cassette matches. Modes never share
-    a state store, so ids cannot collide across them.
-    """
+    """The deterministic episode id: the same trigger at the same time gives the same id."""
     return stable_id("episode", trigger.trigger_id, trigger.at.isoformat())
 
 
@@ -182,7 +158,7 @@ def _words(text: str, n: int) -> str:
 
 
 def trigger_brief(trigger: Trigger, document: Document | None) -> TriggerBrief:
-    """What a role sees of the trigger. A price move carries no price: no role sees one."""
+    """What a role sees of the trigger."""
     if document is not None:
         return TriggerBrief(
             kind=trigger.kind.value,
@@ -226,7 +202,7 @@ def resized(proposal: Proposal, contracts: int, fee_type: str, multiplier: Decim
 
 
 def client_order_id(episode_id: str, proposal: Proposal) -> str:
-    """Deterministic, so a retry or a second resume cannot double the order."""
+    """The deterministic client order id of a proposal's order."""
     return stable_id(
         "order", episode_id, proposal.proposal_id, proposal.contracts, proposal.limit_price
     )
@@ -246,7 +222,7 @@ def order_intent(episode_id: str, proposal: Proposal) -> OrderIntent:
 
 
 class Pipeline:
-    """The episode's steps over one world. Each public method is one graph node."""
+    """The episode's steps over one world."""
 
     def __init__(self, world: World, client: StateClient, tracer: Tracer) -> None:
         self.world = world
@@ -258,7 +234,7 @@ class Pipeline:
     # ------------------------------------------------------------------ plumbing
 
     def nodes(self) -> dict[str, Node]:
-        """Every node, wrapped so one of the project's errors ends the episode in ``error``."""
+        """Every node by name, with the project's errors turned into exit ``error``."""
         steps: dict[str, Node] = {
             "trigger": self.trigger,
             "match": self.match,
@@ -279,18 +255,7 @@ class Pipeline:
         return {name: self._guarded(name, fn) for name, fn in steps.items()}
 
     def _guarded(self, name: str, fn: Node) -> Node:
-        """``fn`` with the project's own errors turned into exit ``error``, so ``record`` runs.
-
-        Every episode ends in exactly one named exit, so any ``PmfaError`` raised by a
-        node (a model or budget error, an outcome space that cannot be built, an unknown
-        fee type, an exchange failure) ends it in ``error`` with nothing sent. Four are
-        not caught: a replay that no longer matches its recording (``CassetteMiss``,
-        ``RecordedKnowledgeMiss``) stops the replay; a read past the as-of time
-        (``AsOfViolation``, the backtest's leakage tripwire among them) must abort the
-        run loudly, not become one episode's exit; and an error in ``record`` itself has
-        no later node to record it. Other exceptions, LangGraph's review pause among
-        them, pass through.
-        """
+        """``fn`` with the project's own errors turned into exit ``error``."""
         from pmfa.world.recorded import RecordedKnowledgeMiss
 
         trace_node = "forecast" if name.startswith("forecast") else name
@@ -328,13 +293,7 @@ class Pipeline:
         return Trigger.model_validate(state["trigger"])
 
     def _stage(self) -> Stage:
-        """The stage the gate and routing use.
-
-        The demo exchange runs at the approval stage whatever the stored stage is.
-        Its funds are mock, so the stage does not have to be earned there, and a
-        human approves every demo order, so it never runs autonomously either.
-        Every other mode uses the stored stage, and auto needs the autonomous stage.
-        """
+        """The stage the gate and routing use."""
         if self.world.mode is RunMode.DEMO:
             return Stage.APPROVAL
         return self.world.store.get_stage().stage
@@ -354,7 +313,7 @@ class Pipeline:
         return event_brief(event, build_outcome_space(event, sc), sc)
 
     def _remember(self, doc_ids: list[str], as_of: datetime) -> None:
-        """Remember each cited document's content hash: a later change is a halt condition."""
+        """Store each cited document's content hash."""
         from pmfa.world.evidence.common import content_hash
 
         for doc_id in dict.fromkeys(doc_ids):
@@ -367,7 +326,7 @@ class Pipeline:
             )
 
     def _sizing_inputs(self, episode_id: str, event: Event, *, fresh: bool) -> SizingInputs:
-        """Books, liquidity, holdings, and bankroll as of now. ``fresh`` reads what an order meets."""
+        """Books, liquidity, holdings, and bankroll as of now."""
         world = self.world
         sc = self._followed(event)
         assert sc is not None
@@ -403,14 +362,7 @@ class Pipeline:
         )
 
     def _risk(self, now: datetime) -> RiskState:
-        """The risk state at ``now``, on two bases.
-
-        ``bankroll`` is the executor's current equity, the number sizing caps on, so the
-        gate's dollar caps agree with the sizer's. The daily loss stop is a fraction of
-        the day-start equity, the base the self-halt check and the stage manager's
-        loss-stop days use too. An empty equity series has no day start: both bases are
-        then the current equity.
-        """
+        """The risk state at ``now``, on two bases."""
         series = self.world.store.equity_series()
         return risk_state(series, now, self.config, bankroll=self.world.executor.balance().equity)
 
@@ -498,7 +450,7 @@ class Pipeline:
         hits: list[RetrievedPassage],
         as_of: datetime,
     ) -> set[str]:
-        """The Researcher's SELECT_PASSAGES: ids it keeps among those offered (others are ignored)."""
+        """The Researcher's SELECT_PASSAGES: the offered passage ids it keeps."""
         assert brief is not None
         payload = PassageSelectionInput(
             event=brief, passages=[passage_brief(h.passage) for h in hits], as_of=as_of
@@ -555,7 +507,6 @@ class Pipeline:
             try:
                 self._brief(event)
             except OutcomeSpaceError as exc:
-                # The document path skips such a candidate; a named event has no other.
                 return self._exit(state, "match", Exit.NO_MATCH, f"outcome space: {exc}")
             self.tracer.observation(eid, "match", f"event {event.event_ticker}: {event.title}")
             return {
@@ -583,7 +534,7 @@ class Pipeline:
             f"{document.title}\n{document.text}", as_of=as_of, k=k + len(excluded)
         )
         hits = [h for h in hits if h.event_ticker not in excluded]
-        # One candidate per series: its next event to close, which the index lists first.
+        # One candidate per series: its next event to close.
         briefs: list[EventBrief] = []
         offered: set[str] = set()
         for hit in hits:
@@ -932,8 +883,6 @@ class Pipeline:
         forecast = Forecast.model_validate(state["forecast"])
         reviewed = state.get("review") is not None
 
-        # The self-halt conditions run first, so a tripped loss stop or drawdown sets the
-        # persisted flag and cancels open orders; the gate re-checks both on its own.
         self.tracer.action(eid, "gate", "check the self-halt conditions")
         stops = enforce(world.store, world.executor, self.config, world.clock, world.evidence)
         if stops:
@@ -1004,7 +953,6 @@ class Pipeline:
         sizing = SizingInputs.model_validate(state["sizing"])
 
         now = world.clock.now()
-        # Measured from the forecast-time price, so a recompute cannot re-base the check.
         before = self._forecast_mid(state, p.market_ticker)
         current = world.executor.execution_book(p.market_ticker).mid_yes()
         move = abs(current - before) if before is not None and current is not None else Decimal(1)
@@ -1070,7 +1018,7 @@ class Pipeline:
     # ------------------------------------------------------------------ 8. review
 
     def pause(self, state: EpisodeState) -> dict[str, Any]:
-        """Wait for the human. This node does nothing but interrupt: it re-runs on resume."""
+        """Wait for the human."""
         from langgraph.types import interrupt
 
         answer = interrupt(state["card"])
@@ -1114,23 +1062,7 @@ class Pipeline:
     # ------------------------------------------------------------------ 9. execute
 
     def execute(self, state: EpisodeState) -> dict[str, Any]:
-        """Send the approved proposal as one immediate-or-cancel limit order, at most once.
-
-        The order is looked up by its client order id first (in the store, then through
-        ``Executor.find_order``). A thread the controller continued after it stopped here
-        (``continued``) only reconciles and never sends: it records the order it finds,
-        else ends in ``error`` with nothing placed; when the exchange cannot be asked, the
-        outcome is unknown and the episode waits (see below). The approval it ran on may
-        be minutes old, its gate ran at an older price, and the human may since have
-        rejected or expired the proposal, so sending then would act on a decision nobody
-        stands behind. On a first run, the halt flag is read before the book and again
-        immediately before sending. When sending raises ``ExchangeError``, the order is
-        looked up once: found, it is recorded and the episode ends by what the exchange
-        did with it; otherwise the outcome is unknown and the episode waits in ``hold``
-        (``_outcome_unknown``). An order the exchange rejected ends in ``error`` with the exchange's
-        reason; any order it accepted (filled, partly filled or unfilled) ends
-        ``executed``.
-        """
+        """Send the approved proposal as one immediate-or-cancel limit order, at most once."""
         world = self.world
         eid = state["episode_id"]
         p = Proposal.model_validate(state["proposal"])
@@ -1148,7 +1080,6 @@ class Pipeline:
         if halted is not None:
             return halted
         if world.clock.now() > p.expires_at:
-            # Defensive: the gate that just ran checks the expiry too.
             world.store.save_proposal(p, ProposalStatus.EXPIRED)
             return self._exit(
                 state,
@@ -1172,7 +1103,6 @@ class Pipeline:
                     f"nothing offered at or below {p.limit_price} ({seen}): no order; recompute once",
                     book=dump(book),
                 )
-                # The cancelled proposal's gate and routing do not describe what follows.
                 return {
                     "recomputed": True,
                     "refresh_books": True,
@@ -1188,7 +1118,6 @@ class Pipeline:
                 f"nothing offered at or below the limit {p.limit_price} ({seen}): no order sent",
             )
 
-        # The book read above can take a while on a live exchange: read the flag again.
         halted = self._halted(state, p)
         if halted is not None:
             return halted
@@ -1237,14 +1166,7 @@ class Pipeline:
         )
 
     def _reconcile(self, state: EpisodeState, p: Proposal, intent: OrderIntent) -> dict[str, Any]:
-        """Finish a continued thread from what was already sent. Nothing is placed here.
-
-        An order found by its client order id is recorded and ends the episode by what
-        the exchange did with it. When the exchange lists none, nothing was placed (the
-        order may have been sent and lost): the proposal is cancelled and the episode
-        ends ``error``. When the exchange cannot be asked, the episode waits
-        ``OUTCOME_UNKNOWN``.
-        """
+        """Finish a continued thread from what was already sent."""
         world = self.world
         eid = state["episode_id"]
         self.tracer.action(
@@ -1279,18 +1201,11 @@ class Pipeline:
     def _outcome_unknown(
         self, state: EpisodeState, node: str, p: Proposal, detail: str
     ) -> dict[str, Any]:
-        """Save the proposal and the episode ``OUTCOME_UNKNOWN`` and go to ``hold`` to wait.
-
-        The order may stand on the exchange, so nothing may say it was refused,
-        filled or never placed: there is no exit, nothing more is sent for the
-        proposal, and the next look is a lookup by the same client order id. The
-        ledger entries are written by ``record`` once the outcome is known, as for a
-        paused episode.
-        """
+        """Save the proposal and the episode ``OUTCOME_UNKNOWN`` and go to ``hold`` to wait."""
         world = self.world
         eid = state["episode_id"]
         world.store.save_proposal(p, ProposalStatus.OUTCOME_UNKNOWN)
-        if state.get("forecast"):  # kept while it waits, as at the review pause
+        if state.get("forecast"):
             world.store.save_forecast(Forecast.model_validate(state["forecast"]))
         self.tracer.observation(
             eid,
@@ -1313,8 +1228,7 @@ class Pipeline:
     # ------------------------------------------------------------------ 9b. reconcile
 
     def hold(self, state: EpisodeState) -> dict[str, Any]:
-        """Wait to ask the exchange again. This node does nothing but interrupt: it re-runs
-        on resume, so resuming never repeats a side effect."""
+        """Wait to ask the exchange again."""
         from langgraph.types import interrupt
 
         p = Proposal.model_validate(state["proposal"])
@@ -1327,17 +1241,7 @@ class Pipeline:
         return {"goto": "reconcile"}
 
     def reconcile(self, state: EpisodeState) -> dict[str, Any]:
-        """Ask again what became of an order whose outcome is unknown. Nothing is placed here.
-
-        The order is looked up by its client order id, in the store and then through
-        ``Executor.find_order``. Found, it is recorded and the episode ends by what the
-        exchange did with it: ``executed`` (proposal ``EXECUTED``), or ``error`` for a
-        rejected order (proposal ``CANCELLED``). When the exchange answers that it
-        lists no such order, nothing was placed: the proposal is cancelled and the
-        episode ends ``error``. When the exchange cannot be asked, the episode stays
-        ``OUTCOME_UNKNOWN`` and waits in ``hold`` again, as many times as it takes. The
-        halt flag does not stop a lookup: it sends nothing.
-        """
+        """Ask again what became of an order whose outcome is unknown."""
         world = self.world
         eid = state["episode_id"]
         p = Proposal.model_validate(state["proposal"])
@@ -1380,12 +1284,7 @@ class Pipeline:
             return None
 
     def _find_order(self, eid: str, intent: OrderIntent) -> OrderResult | None:
-        """The order already sent for ``intent``, by its client order id, if one exists.
-
-        The store is asked first, then the executor (``Executor.find_order``), since a
-        crash or an exchange error can come between the exchange accepting an order and
-        the store recording it. Raises ``ExchangeError`` when the exchange cannot be asked.
-        """
+        """The order already sent for ``intent``, by its client order id, if one exists."""
         for o in self.world.store.list_orders(episode_id=eid):
             if o.client_order_id == intent.client_order_id:
                 return o
@@ -1505,7 +1404,7 @@ class Pipeline:
         usage = world.models.usage(eid)
         if state.get("usage"):
             before = Usage.model_validate(state["usage"])
-            if usage.calls < before.calls:  # a fresh meter in another process
+            if usage.calls < before.calls:
                 usage = add_usage(before, usage)
         exit = state.get("exit")
         return EpisodeRecord(

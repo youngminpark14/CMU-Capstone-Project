@@ -1,71 +1,4 @@
-"""BLS evidence: Consumer Price Index and Employment Situation news releases.
-
-Reuse terms (https://www.bls.gov/bls/linksite.htm, read 2026-11-25): "The Bureau
-of Labor Statistics (BLS) is a Federal government agency and everything that we
-publish, both in hard copy and electronically, is in the public domain, except
-for previously copyrighted photographs and illustrations." "You are free to use
-our public domain material without specific permission, although we do ask that
-you cite the Bureau of Labor Statistics as the source." The BLS emblem is a
-federally registered trademark and may not be used without permission. This
-project credits the U.S. Bureau of Labor Statistics and does not use the emblem.
-
-Access: what BLS allows (checked 2026-11-25)
---------------------------------------------
-- ``https://www.bls.gov/robots.txt`` itself answers a plain client with HTTP 403
-  (Akamai "Access Denied"). As read through a web-page reader, it lets every
-  crawler fetch the release pages and only blocks scripts, ``/crs``,
-  ``/_private`` and print versions; it has no ``Crawl-delay``.
-- The BLS terms of use (https://www.bls.gov/bls/blsterms.htm) say: "excessive
-  robot activity on BLS websites is prohibited", "BLS will block robots that
-  access the website in any way that BLS considers excessive or malicious", and
-  "BLS also reserves the right to block robots that do not contain information
-  that can be used to contact the owner." So BLS expects an automated client to
-  carry contact details.
-- Tested with the generic User-Agent ``pmfa-research-client/0.1`` (six requests
-  in all, at least three seconds apart): ``/robots.txt``, ``/bls/linksite.htm``,
-  ``/bls/pss.htm``, ``/schedule/news_release/cpi.htm`` and
-  ``/schedule/news_release/bls.ics`` all answered 403 from ``AkamaiGHost``. The
-  one request to ``api.bls.gov`` (``/publicAPI/v1/timeseries/data/CUUR0000SA0``,
-  no key) answered 200; that API serves data series, not release dates or the
-  release text, and the v1 endpoint is limited to 25 queries a day.
-- Decision: this project does not put a name, an email address or a phone number
-  in a User-Agent. A generic one is refused, so the automatic fetch is attempted
-  once per release (the refusal is remembered and the rest are not tried), and
-  the supported path for BLS text is the manual import below. Release dates come
-  from the committed schedule (``calendar.py``), not from the site.
-
-Manual import (the steps docs/evaluation.md quotes)
----------------------------------------------------
-1. Open the release in a browser. CPI: https://www.bls.gov/news.release/cpi.nr0.htm
-   (the newest) or ``https://www.bls.gov/news.release/archives/cpi_MMDDYYYY.htm``
-   for an older one. Employment Situation:
-   https://www.bls.gov/news.release/empsit.nr0.htm or
-   ``https://www.bls.gov/news.release/archives/empsit_MMDDYYYY.htm``. ``MMDDYYYY``
-   is the release date.
-2. Save the page (browser "Save Page As", HTML only) or copy the release text
-   into a plain text file.
-3. Put the file in ``config.sources.manual_dir`` (``data/manual`` by default)
-   named ``bls-<series>-<YYYY>-<MM>.<ext>``, where ``<series>`` is ``cpi`` or
-   ``empsit``, ``<YYYY>-<MM>`` is the *reference month* the release covers (the
-   October 2026 CPI, published in November, is ``bls-cpi-2026-10.html``), and
-   ``<ext>`` is ``html``, ``htm`` or ``txt``.
-4. Run the corpus build again. :func:`import_manual` turns each file into a
-   Document. Files whose names do not follow the scheme are ignored.
-
-The publish time of an imported release is the embargo line printed in the
-release ("embargoed until 8:30 a.m. (ET) Tuesday, November 10, 2026"); if the
-saved file lacks it, the date in the committed BLS schedule at 8:30 a.m. Eastern.
-A file with neither is an error, never a guess.
-
-What a Document holds
----------------------
-``doc_id`` is ``bls:cpi_release:2026-10`` or ``bls:employment_situation:2026-10``;
-``kind`` is ``cpi_release`` or ``employment_situation``; ``source`` is
-``bls.gov``; ``url`` is the release's permanent archive address
-(``.../news.release/archives/cpi_11102026.htm``); ``title`` is
-"Consumer Price Index for October 2026". The text keeps the release's paragraphs;
-tables stay as the lines the release prints.
-"""
+"""BLS evidence: Consumer Price Index and Employment Situation news releases."""
 
 from __future__ import annotations
 
@@ -148,7 +81,7 @@ def _blocks(root: Tag) -> list[str]:
     out: list[str] = []
     for el in root.find_all(_BLOCK_TAGS):
         if el.find_parent(_BLOCK_TAGS):
-            continue  # its parent block already holds this text
+            continue
         if el.name == "table":
             rows = [
                 " | ".join(
@@ -174,7 +107,6 @@ def extract_release_text(content: str) -> str:
         junk.decompose()
     pres = [p for p in soup.find_all("pre") if len(p.get_text()) > 200]
     if pres:
-        # The release text of news.release pages is one preformatted block.
         return _unwrap("\n\n".join(p.get_text() for p in pres))
     root = soup.select_one("#bodytext, #main-content, main, article") or soup.body or soup
     return _unwrap("\n\n".join(_blocks(root)))
@@ -199,12 +131,7 @@ def embargo_time(text: str) -> datetime | None:
 def build_document(
     kind: str, period: str, content: str, *, scheduled: tuple[date, time] | None
 ) -> Document:
-    """A Document from a saved or fetched release.
-
-    The publish time is the embargo line in the release when it has one,
-    otherwise the committed schedule's date and time. With neither, this raises
-    :class:`ManualImportError`.
-    """
+    """A Document from a saved or fetched release."""
     text = extract_release_text(content)
     published_at = embargo_time(text)
     if published_at is None and scheduled is not None:
@@ -226,11 +153,7 @@ def build_document(
 
 
 def import_manual(manual_dir: str | Path, *, schedule: Schedule | None = None) -> list[Document]:
-    """Documents from the release files a person saved into ``manual_dir`` (see the module docstring).
-
-    Oldest first. A file whose name does not follow the scheme is ignored. When
-    one release has several files, ``.html`` is preferred over ``.htm`` over ``.txt``.
-    """
+    """Documents from the release files a person saved into ``manual_dir``."""
     directory = Path(manual_dir)
     if not directory.is_dir():
         return []
@@ -275,12 +198,7 @@ class BlsSource:
         return import_manual(self._manual_dir, schedule=self._schedule)
 
     def fetch_release(self, kind: str, period: str) -> Document:
-        """One release by automatic fetch. Raises :class:`FetchRefused` if BLS refuses the client.
-
-        The archive address for the scheduled date is tried first, then the
-        newest-release address; a page is accepted only when its embargo line
-        names the scheduled day.
-        """
+        """One release by automatic fetch."""
         if self._fetcher is None:
             raise FetchRefused("", None, "no fetcher: BLS text comes from manual files")
         scheduled = self._schedule[kind][period]
@@ -296,20 +214,14 @@ class BlsSource:
                 continue
             text_time = embargo_time(extract_release_text(content))
             if text_time is not None and text_time.astimezone(EASTERN).date() != scheduled[0]:
-                continue  # the newest-release page now holds a later release
+                continue
             return build_document(kind, period, content, scheduled=scheduled)
         raise last or FetchError(urls[0], None, f"{kind} {period}: no page carries this release")
 
     def fetch_documents(
         self, start: datetime, end: datetime, *, skip: frozenset[str] = frozenset()
     ) -> FetchReport:
-        """Releases published in ``start <= published_at <= end``: manual files, then automatic fetches.
-
-        A manual file always wins. On the first refusal the automatic path
-        stops (nothing more is requested) and one line in ``failures`` names
-        the releases that have no document. ``skip`` holds doc ids already in a
-        store; those are neither imported nor fetched.
-        """
+        """Releases published in ``[start, end]``: manual files, then automatic fetches."""
         start, end = to_utc(start), to_utc(end)
         report = FetchReport()
         have: set[str] = set()

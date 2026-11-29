@@ -1,7 +1,4 @@
-"""Plain-text lines for the operator commands: episodes, proposals, review cards, decisions.
-
-Pure functions that return strings; the command line prints them.
-"""
+"""Plain-text lines for the operator commands: episodes, proposals, review cards, decisions."""
 
 from __future__ import annotations
 

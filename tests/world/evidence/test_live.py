@@ -1,9 +1,4 @@
-"""``LiveEvidence.recheck``: a changed or withdrawn source behind an open position halts the live modes.
-
-The stored copy of a document never changes, so the self-halt check has to ask
-the source again. These tests use the recorded Federal Reserve pages behind a
-fake fetcher whose minutes page is edited, then removed.
-"""
+"""``LiveEvidence.recheck``: a changed or withdrawn source behind a position halts live modes."""
 
 from __future__ import annotations
 
@@ -79,7 +74,7 @@ def test_a_changed_page_has_a_new_hash_and_the_stored_copy_stays(setup):
     fetcher.pages[MINUTES_URL] = fetcher.pages[MINUTES_URL].replace(ORIGINAL, "A revised meeting")
     current = live.recheck(MINUTES_ID, as_of=NOW)
     assert current.content_hash != stored.content_hash and "A revised meeting" in current.text
-    assert live.get_document(MINUTES_ID, as_of=NOW) == stored  # history is not rewritten
+    assert live.get_document(MINUTES_ID, as_of=NOW) == stored
 
 
 def test_a_page_that_is_gone_is_withdrawn_and_a_server_error_is_not(setup):

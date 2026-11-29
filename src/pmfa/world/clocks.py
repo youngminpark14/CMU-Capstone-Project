@@ -1,4 +1,4 @@
-"""Clocks. Live modes read the system clock; replay and backtests run on a simulated one."""
+"""Clocks: the system clock and a simulated clock."""
 
 from __future__ import annotations
 
@@ -13,7 +13,7 @@ class SystemClock:
 
 
 class SimClock:
-    """A clock that only moves when told to. Replay, backtests, and tests use it."""
+    """A clock that only moves when told to."""
 
     def __init__(self, start: datetime) -> None:
         if start.tzinfo is None:

@@ -1,9 +1,4 @@
-"""An episode that ends before the forecast step never calls the Generator or the Critic.
-
-The cheap roles (Monitor, Researcher) run on every trigger; the expensive ones
-run only on what passes them. Each case below ends at matching or research and
-asserts that no scenario was generated or scored.
-"""
+"""An episode that ends before the forecast step never calls the Generator or the Critic."""
 
 from __future__ import annotations
 

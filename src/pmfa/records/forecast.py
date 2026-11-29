@@ -20,11 +20,7 @@ class Outcome(Record):
 
 
 class OutcomeSpace(Record):
-    """The mutually exclusive, exhaustive outcomes of an event, derived from its markets.
-
-    Options for a categorical event; numeric bins between strikes for a ladder.
-    Every market maps to the subset of outcomes on which it resolves YES.
-    """
+    """The mutually exclusive, exhaustive outcomes of an event, derived from its markets."""
 
     event_ticker: str
     kind: Literal["categorical", "ladder"]
@@ -56,10 +52,7 @@ class CheckResult(Record):
 
 
 class TreeNode(Record):
-    """A scenario: a path of assumed outcomes for the scheduled events before resolution.
-
-    The root is implicit (``parent_id`` is ``None`` for first-level nodes).
-    """
+    """A scenario: a path of assumed outcomes for the scheduled events before resolution."""
 
     node_id: str
     episode_id: str
@@ -73,7 +66,7 @@ class TreeNode(Record):
     value_high: float | None = None
     passage_ids: list[str] = []
     rationale: str = ""
-    """The generator's short rationale. The critic never sees it."""
+    """The generator's short rationale."""
     status: NodeStatus = NodeStatus.PROPOSED
     reason: str = ""
     """Why the node was deleted, rejected, frozen, or expanded (``beam`` or ``protected``)."""

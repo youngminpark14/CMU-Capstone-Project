@@ -1,4 +1,4 @@
-"""``pmfa shadow`` / ``pmfa demo`` then ``pmfa review``: pause in one invocation, decide in the next."""
+"""``pmfa shadow`` or ``pmfa demo`` then ``pmfa review``: pause in one run, decide in the next."""
 
 from __future__ import annotations
 

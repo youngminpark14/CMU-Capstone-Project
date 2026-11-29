@@ -1,4 +1,4 @@
-"""The data adapter reports the events it lists but does not yield, so the snapshot can name them."""
+"""The data adapter reports the events it lists but does not yield, with the reason."""
 
 from __future__ import annotations
 

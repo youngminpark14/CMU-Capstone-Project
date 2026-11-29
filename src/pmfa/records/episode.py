@@ -16,7 +16,7 @@ from pmfa.records.roles import ModelSlot, RoleTask
 
 
 class Exit(StrEnum):
-    """How an episode ended. Every episode ends in exactly one exit."""
+    """How an episode ended."""
 
     NO_MATCH = "no_match"
     NO_EVIDENCE = "no_evidence"
@@ -38,7 +38,7 @@ class EpisodeStatus(StrEnum):
     PENDING_REVIEW = "pending_review"
     DONE = "done"
     OUTCOME_UNKNOWN = "outcome_unknown"
-    """Its order may stand on the exchange, unconfirmed: no exit yet; looked up again, never resent."""
+    """Its order may stand on the exchange, unconfirmed: looked up again, never resent."""
 
 
 class CallMeta(Record):
@@ -82,21 +82,15 @@ class Usage(Record):
     failed_calls: int = Field(default=0, exclude_if=_zero)
     """Attempts that failed in the API client before reporting their usage."""
     failed_cost_usd: Decimal = Field(default=Decimal("0"), exclude_if=_zero)
-    """The worst-case price charged for those attempts. The provider may have billed less or
-    nothing. Both fields are left out of the JSON while zero, so a record written before
-    they existed reads and writes the same."""
+    """The worst-case price charged for those attempts."""
 
 
 class TraceStep(Record):
-    """One line of an episode's trace.
-
-    Each pipeline step is logged as a thought (the role's short rationale), an
-    action (what code executed), and an observation (what came back).
-    """
+    """One line of an episode's trace."""
 
     seq: int
     node: str
-    """The pipeline step: ``match``, ``research``, ``forecast``, ``size``, ``gate``, ``route``, ``review``, ``execute``, ``reconcile``, ``record``."""
+    """Step: match, research, forecast, size, gate, route, review, execute, reconcile, record."""
     kind: Literal["thought", "action", "observation"]
     summary: str
     role: str | None = None
@@ -126,7 +120,7 @@ class EpisodeRecord(Record):
     review: Review | None = None
     orders: list[OrderResult] = []
     fill_tagged: bool = False
-    """An approve-tier proposal was filled with no human present (backtests); reports separate these."""
+    """An approve-tier proposal was filled with no human present."""
     usage: Usage = Usage()
     trace: list[TraceStep] = []
     started_at: UtcTime

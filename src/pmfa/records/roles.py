@@ -1,17 +1,4 @@
-"""Records the LLM roles read and emit.
-
-Roles are record-only: they receive one input record and return one output
-record. They never call tools. Code executes every retrieval, check, and order.
-
-Output records are sent to the model as a JSON schema (native structured
-output), which constrains how they are written:
-
-- every object is closed (``extra="forbid"`` gives ``additionalProperties: false``);
-- no free-form dicts: use lists of small key/value records;
-- no numeric or string constraints in the schema: ranges are stated in the field
-  description and enforced by validators after parsing;
-- a rationale is one or two sentences, never step-by-step reasoning.
-"""
+"""Records the LLM roles read and emit."""
 
 from __future__ import annotations
 
@@ -32,7 +19,7 @@ class OptionBrief(Record):
 
 
 class EventBrief(Record):
-    """What a role sees about an event. It never includes a market price."""
+    """What a role sees about an event."""
 
     event_ticker: str
     title: str
@@ -50,7 +37,7 @@ class EventBrief(Record):
 
 
 class PassageBrief(Record):
-    """Untrusted evidence text. Prompts pass it inside a delimited block."""
+    """Untrusted evidence text."""
 
     passage_id: str
     source: str
@@ -160,10 +147,10 @@ class GenerateInput(Record):
     level: ScheduledEventBrief
     """The scheduled event this level of the tree is about."""
     path: list[PathStep]
-    """Outcomes already assumed, root first. Empty at the first level."""
+    """Outcomes already assumed, root first."""
     passages: list[PassageBrief]
     rejected: list[RejectionBrief]
-    """Scenarios the critic already rejected on this event. Do not repeat them."""
+    """Scenarios the critic already rejected on this event."""
     max_thoughts: int
     as_of: UtcTime
 
@@ -200,7 +187,7 @@ class GenerateOutput(Record):
 
 
 class ScenarioBrief(Record):
-    """A scenario as the critic sees it: the claim and its citations, never the generator's rationale."""
+    """A scenario as the critic sees it: the claim and its citations, without the rationale."""
 
     scenario_id: str
     claim: str

@@ -196,17 +196,19 @@ def test_config_overrides_are_the_differences_from_the_defaults():
     }
 
 
-def test_save_example_writes_the_layout_and_keeps_a_hand_written_readme(tmp_path):
+def test_save_example_writes_the_layout_and_no_other_file(tmp_path):
     source = make_file(review=ScriptedReview(decision=ReviewDecision.APPROVE))
     file, cassette, run = record(source)
     folder = tmp_path / "ex"
     save_example(folder, file, cassette, run.episode, run.card)
-    for name in ("world.json", "cassette.json", "expected/episode.json", "README.md"):
-        assert (folder / name).is_file(), name
-    assert (folder / "expected" / "review_card.json").is_file()
-    (folder / "README.md").write_text("hand-written\n", encoding="utf-8")
+    written = sorted(p.relative_to(folder).as_posix() for p in folder.rglob("*") if p.is_file())
+    assert written == [
+        "cassette.json",
+        "expected/episode.json",
+        "expected/review_card.json",
+        "world.json",
+    ]
     save_example(folder, file, cassette, run.episode, None)
-    assert (folder / "README.md").read_text(encoding="utf-8") == "hand-written\n"
     assert not (folder / "expected" / "review_card.json").exists()
 
 
@@ -340,8 +342,7 @@ def test_a_recording_started_at_a_time_holds_nothing_of_the_store_dated_after_it
     world.store.save_order(split)
     world.store.record_settlement(CUT, Side.NO, AS_OF + timedelta(days=1))
     world.store.record_equity(AS_OF + timedelta(minutes=2), Decimal("990"))
-    # Resolved before the as-of time, resolved after it, and not resolved yet (the order
-    # behind its ``traded`` flag is the pending one).
+    # Resolved before the as-of time, resolved after it, and not resolved yet.
     resolved = entry("resolved", AS_OF - timedelta(days=1))
     world.store.add_ledger_entries(
         [resolved, entry("later", AS_OF + timedelta(hours=1)), entry("pending", None)]
@@ -371,8 +372,7 @@ def test_the_book_an_order_filled_against_is_recorded_and_replayed(tmp_path):
     from pmfa.records.decision import OrderStatus
     from pmfa.records.market import BookLevel
 
-    # The decision reads the deep execution book; the order fills against a thin one
-    # (as a backtest's candle after the as-of time would be), so it fills partly.
+    # The decision reads the deep execution book; the order fills partly against a thin one.
     thin = OrderBook(
         ticker=CUT,
         as_of=AS_OF,
@@ -395,7 +395,7 @@ def test_a_fill_book_equal_to_the_execution_book_is_not_recorded(tmp_path):
 
 
 class _NoLookup:
-    """An executor written before ``find_order`` joined the Executor port."""
+    """An executor without a ``find_order`` method."""
 
     simulated = True
 
@@ -425,7 +425,6 @@ def test_the_recording_executor_asks_the_inner_executor_and_never_guesses_not_fo
     from pmfa.errors import ExchangeError
     from pmfa.world.recording import _RecordingExecutor
 
-    # None would read as "no such order: nothing was placed"; a missing method is a bug.
     with pytest.raises(AttributeError):
         _RecordingExecutor(None, _NoLookup()).find_order(_intent())  # type: ignore[arg-type]
     with pytest.raises(ExchangeError):

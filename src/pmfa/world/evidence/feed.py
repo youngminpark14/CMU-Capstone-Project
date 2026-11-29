@@ -1,39 +1,4 @@
-"""A generic feed source: RSS or Atom items as secondary evidence for the live modes.
-
-Open-web news is out of scope for v1 (the spec's Out of Scope list: news wires,
-social media and open-web search). This module exists so the Evidence port can
-take such a source later, as build step 13 asks: ``config.sources.feeds`` is an
-empty list by default, so nothing here runs unless a user lists a feed URL.
-
-What a listed feed gives
-------------------------
-:class:`~pmfa.world.evidence.live.LiveEvidence` polls each listed feed with the
-same polite fetcher as the official sources, and every item published in the
-poll's window becomes a :class:`~pmfa.records.evidence.Document`:
-
-- ``source`` is the feed's host without a leading ``www.``
-  (``https://www.example.org/rss.xml`` gives ``example.org``);
-- ``doc_id`` is ``feed:<host>:<hash>``, the hash taken from the item's ``guid`` or
-  ``id`` (else its link, else its title and date), so it is stable across polls;
-- ``kind`` is ``feed_item``; ``url`` is the item's link (the feed's URL without one);
-- ``text`` is the title, a blank line, and the item's content (or its summary)
-  as plain text, HTML tags removed;
-- ``published_at`` is the item's ``pubDate`` (RSS), ``published`` or ``updated``
-  (Atom) or ``dc:date``. An item without a time, or with a time that names no
-  zone, is skipped and reported: a document is never dated by guess.
-
-Secondary only
---------------
-A feed is never a primary source. The poller refuses a feed whose host is a
-primary source of any series in ``config.follow`` (that would let a feed
-stand in for an official release), so feed items cannot start a new-document
-trigger and need a second independent origin under the origin rule. Item text
-is untrusted like all evidence text.
-
-Both RSS (0.9x, 1.0 and 2.0) and Atom are read by element name, whatever the
-namespace, except Media RSS elements, which describe an attachment. A feed that declares entities (``<!ENTITY``) is refused rather than
-parsed. Feeds are not part of the frozen corpus: backtests do not read them.
-"""
+"""A generic feed source: RSS or Atom items as secondary evidence for the live modes."""
 
 from __future__ import annotations
 
@@ -88,8 +53,7 @@ def _local(tag: str) -> str:
 
 
 _MEDIA = "{http://search.yahoo.com/mrss/}"
-"""Media RSS (``media:content``, ``media:title``, ``media:description``): it describes an
-attached picture or video, never the item's own text, so it is not read as one."""
+"""The Media RSS namespace, whose elements are never read as the item's own text."""
 
 
 def _child(element: ET.Element, names: tuple[str, ...]) -> ET.Element | None:
@@ -128,11 +92,11 @@ def _link(item: ET.Element) -> str:
         if _local(child.tag) != "link":
             continue
         href = child.get("href")
-        if href is not None:  # Atom
+        if href is not None:
             if child.get("rel", "alternate") == "alternate":
                 return href.strip()
             continue
-        if text := _text_of(child):  # RSS
+        if text := _text_of(child):
             return text
     return ""
 
@@ -150,14 +114,14 @@ def parse_time(value: str) -> datetime | None:
         except (TypeError, ValueError, IndexError):
             return None
         if moment.tzinfo is None and value.endswith("-0000"):
-            moment = moment.replace(tzinfo=UTC)  # RFC 2822: a UTC time, local zone unknown
+            moment = moment.replace(tzinfo=UTC)
     if moment.tzinfo is None:
         return None
     return to_utc(moment)
 
 
 def parse_feed(markup: str) -> list[FeedItem]:
-    """The items of an RSS or Atom document, in feed order. Raises :class:`FeedError`."""
+    """The items of an RSS or Atom document, in feed order."""
     if "<!ENTITY" in markup:
         raise FeedError("the feed declares entities; refused")
     try:
@@ -185,7 +149,7 @@ def doc_id_for(feed_url: str, item: FeedItem) -> str:
 
 
 def build_document(feed_url: str, item: FeedItem) -> Document:
-    """A Document from a dated feed item (see the module docstring for each field)."""
+    """A Document from a dated feed item."""
     if item.published_at is None:
         raise FeedError(f"{item.key}: no publication time with a zone")
     title = item.title or item.link or feed_url
@@ -208,7 +172,7 @@ class FeedSource:
         self._fetcher = fetcher
 
     def items(self, feed_url: str, *, refresh: bool = False) -> list[FeedItem]:
-        """The feed's items. Raises :class:`FetchError` or :class:`FeedError`."""
+        """The feed's items."""
         if urlsplit(feed_url).scheme not in ("http", "https"):
             raise FeedError(f"{feed_url!r} is not an http(s) URL")
         return parse_feed(self._fetcher.get(feed_url, refresh=refresh).text)
@@ -222,11 +186,7 @@ class FeedSource:
         refresh: bool = False,
         skip: frozenset[str] = frozenset(),
     ) -> FetchReport:
-        """Items published in ``start <= published_at <= end`` as Documents, oldest first.
-
-        A feed that cannot be fetched or read, and each undated item, is one line
-        in ``failures``, never an exception. ``skip`` holds doc ids already stored.
-        """
+        """Items published in ``start <= published_at <= end`` as Documents, oldest first."""
         start, end = to_utc(start), to_utc(end)
         report = FetchReport()
         try:
@@ -253,11 +213,7 @@ class FeedSource:
         return report
 
     def refetch(self, feed_url: str, document: Document) -> Document | None:
-        """The item behind ``document`` as the feed serves it now, or None if the feed no longer lists it.
-
-        Feeds drop old items as a matter of course, so an item missing from the
-        feed is not a withdrawal. Raises :class:`FetchError` or :class:`FeedError`.
-        """
+        """The item behind ``document`` as the feed serves it now, or None if it is not listed."""
         for item in self.items(feed_url, refresh=True):
             if item.published_at is not None and doc_id_for(feed_url, item) == document.doc_id:
                 return build_document(feed_url, item)

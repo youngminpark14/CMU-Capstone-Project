@@ -131,8 +131,7 @@ def test_depth_beyond_the_edge_bound_is_not_used():
 
 
 def test_fractional_levels_offer_only_their_whole_contracts():
-    # YES asks 0.50 x 10.5 and 0.51 x 10.5: each level fills 10 whole contracts, so 20
-    # in all, not floor(21.0) = 21; the limit is the second level.
+    # YES asks 0.50 x 10.5 and 0.51 x 10.5: each level fills 10 whole contracts, 20 in all.
     frac = book(no_bids=[("0.50", "10.5"), ("0.49", "10.5")])
     p = size_event(inputs(forecast={HOLD: 0.80}, books={HOLD: frac}), CONFIG).proposal
     assert p is not None
@@ -146,9 +145,7 @@ def test_fractional_levels_offer_only_their_whole_contracts():
 
 
 def test_fractional_levels_that_add_up_to_a_contract_do_not_set_the_limit():
-    # YES asks 0.49 x 0.5, 0.50 x 0.5, 0.51 x 10, and a confidence small enough for one
-    # contract. The two halves add up to 1.0, but neither holds a whole contract, so the
-    # walk must reach 0.51: a limit of 0.50 would fill nothing.
+    # Asks 0.49 x 0.5, 0.50 x 0.5, 0.51 x 10: no half holds a whole contract, so the limit is 0.51.
     frac = book(no_bids=[("0.51", "0.5"), ("0.50", "0.5"), ("0.49", "10")])
     p = size_event(
         inputs(forecast={HOLD: 0.80}, books={HOLD: frac}, confidence=0.005), CONFIG
@@ -177,8 +174,7 @@ def test_buying_the_other_side_nets_against_a_holding():
 
 
 def test_an_opposite_holding_is_covered_when_the_target_floors_to_zero():
-    # YES has the best edge; at confidence 0.001 Kelly floors to 0 contracts, so the
-    # order covers the 10 NO held and nothing more.
+    # At confidence 0.001 Kelly floors to 0, so the order covers only the 10 NO held.
     held = position(side=Side.NO, contracts=10, avg="0.50")
     decision = size_event(inputs(confidence=0.001, positions=[held]), CONFIG)
     p = decision.proposal
@@ -217,9 +213,7 @@ def test_the_market_cap_counts_the_holding_in_the_market():
 
 
 def _rounding_case(bankroll: str):
-    # p = 0.5385 at an ask of 0.50: the edge is 0.021 with the unrounded fee (0.0175).
-    # One contract rounds the fee to 0.02 (edge 0.0185); four round to 0.07 (edge 0.021).
-    # Shrinkage 0.5 toward the 0.495 mid: forecast 0.582 gives 0.5385.
+    # Forecast 0.582 shrunk to 0.5385 at ask 0.50: 1 contract leaves edge 0.0185, 4 keep 0.021.
     tight = book(yes_bids=[("0.49", "100")], no_bids=[("0.50", "100")])
     return inputs(forecast={HOLD: 0.582}, books={HOLD: tight}, bankroll=bankroll, shrinkage=0.5)
 

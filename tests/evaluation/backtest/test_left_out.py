@@ -117,8 +117,7 @@ def test_a_release_whose_series_dropped_only_far_events_had_no_event_listed(
     from pmfa.evaluation.report import build_report
 
     _add_release(data_config)
-    # Every KXCPIYOY event the builder dropped closes weeks from the 2026-08-30 release; the
-    # Fed event closing that day is of another series and says nothing about this one.
+    # Every dropped KXCPIYOY event closes weeks from the 2026-08-30 release.
     _set_dropped(data_config, _far_and_near("2026-12-10T13:29:00+00:00"))
     run_dir = tmp_path / "run"
     run_backtest(data_config, run_dir=run_dir, systems=["market"])
@@ -146,11 +145,7 @@ def test_a_dropped_event_closing_near_a_release_is_named_as_possibly_its_event(
 def test_a_dropped_event_closing_a_day_and_a_half_after_a_release_is_named(
     data_config: Config, tmp_path: Path
 ) -> None:
-    """The report matches a dropped event to a release by the schedule's own rule, two days.
-
-    The CPI-26NOVX close is 36 hours after the 2026-08-30 12:30 release: within
-    the schedule's match, so the report must not say the exchange listed no event.
-    """
+    """The report matches a dropped event to a release by the schedule's own rule, two days."""
     from pmfa.evaluation.report import build_report
 
     _add_release(data_config)
@@ -236,7 +231,7 @@ def test_the_release_rule_and_its_wording_follow_the_schedules_constant(
 
 
 def test_a_dropped_event_closing_exactly_the_match_after_a_release_is_named() -> None:
-    """The schedule's rule is inclusive, so a close exactly two days after the release matches."""
+    """A close exactly two days after the release is within the match."""
     from pmfa.evaluation import report
     from pmfa.evaluation.schedule import RELEASE_MATCH
 

@@ -1,26 +1,4 @@
-"""A thin REST client for the dozen Kalshi endpoints this project uses.
-
-Kalshi's own SDKs can lag the API, so the project talks to it directly. The
-client does four things and nothing else:
-
-- **Throttling.** Requests are spaced at least ``1 / max_requests_per_second``
-  apart, so a run stays inside the basic rate tier.
-- **Bounded retry.** A ``429`` is retried for every method: the exchange did
-  not process the request. A ``5xx`` or a dropped connection is retried only
-  for ``GET`` and ``DELETE``, which are safe to repeat. A ``POST`` that fails
-  that way is *not* retried, because Kalshi documents that the order may still
-  have been placed; the caller must read the outcome back instead.
-- **Signing.** When a signer is given, every request carries the three
-  ``KALSHI-ACCESS-*`` headers, computed over the exact path that is sent.
-- **Error mapping.** A ``404`` raises :class:`KalshiNotFound` (a
-  :class:`pmfa.errors.NotFound`); any other failure raises
-  :class:`KalshiExchangeError` (a :class:`pmfa.errors.ExchangeError`). Both carry
-  the exchange's error ``code``, ``message`` and ``details``.
-
-The ``transport`` argument lets tests inject ``httpx.MockTransport``; ``sleep``
-and ``monotonic`` let them run the limiter and the backoff without waiting.
-Request headers are never logged, so neither are signatures or key ids.
-"""
+"""A thin REST client for the dozen Kalshi endpoints this project uses."""
 
 from __future__ import annotations
 
@@ -41,7 +19,7 @@ if TYPE_CHECKING:
 log = logging.getLogger(__name__)
 
 DEFAULT_USER_AGENT = "pmfa-research-client/0.1"
-"""Generic on purpose: no personal or contact details go to the exchange."""
+"""A generic client name carrying no personal or contact details."""
 
 RETRY_STATUSES_ANY_METHOD = frozenset({429})
 RETRY_STATUSES_IDEMPOTENT = frozenset({500, 502, 503, 504})
@@ -85,11 +63,7 @@ class _KalshiErrorFields:
 
 
 class KalshiExchangeError(_KalshiErrorFields, ExchangeError):
-    """The exchange refused or failed a request (any status but 404, or no response).
-
-    ``status`` is ``None`` when no response arrived (timeout or dropped
-    connection). For a ``POST`` that means the outcome is unknown.
-    """
+    """The exchange refused or failed a request (any status but 404, or no response)."""
 
     def __init__(
         self,
@@ -133,11 +107,7 @@ class KalshiNotFound(_KalshiErrorFields, NotFound):
 
 
 def error_fields(response: httpx.Response) -> tuple[str, str, str]:
-    """``(code, message, details)`` from an error body, whichever shape it has.
-
-    Kalshi normally nests them under ``error``; an unparsable request body gets
-    them at the top level; a parameter-validation failure sends ``msg``.
-    """
+    """``(code, message, details)`` from an error body, whichever shape it has."""
     try:
         body = response.json()
     except ValueError:
@@ -178,12 +148,7 @@ class RateLimiter:
 
 
 class KalshiClient:
-    """JSON over HTTPS to one Kalshi host, throttled, retried, optionally signed.
-
-    ``base_url`` includes the API prefix, e.g.
-    ``https://external-api.kalshi.com/trade-api/v2``; request paths are relative
-    to it (``/markets/{ticker}``). Without a signer only public endpoints work.
-    """
+    """JSON over HTTPS to one Kalshi host, throttled, retried, optionally signed."""
 
     def __init__(
         self,
@@ -295,12 +260,7 @@ class KalshiClient:
         *,
         max_pages: int = 1000,
     ) -> Iterator[dict[str, Any]]:
-        """Yield every page of a cursor-paginated list, following ``cursor`` until it is empty.
-
-        Some endpoints ignore a cursor they cannot decode and return the first
-        page again, so a repeated cursor stops the walk with an error instead of
-        looping forever.
-        """
+        """Yield every page of a cursor-paginated list, following ``cursor`` until it is empty."""
         base = dict(params or {})
         cursor: str | None = None
         seen: set[str] = set()
@@ -384,7 +344,7 @@ class KalshiClient:
 
 
 def _clean_params(params: Mapping[str, Any] | None) -> dict[str, Any] | None:
-    """Drop ``None`` values (httpx would send them as empty strings) and spell booleans."""
+    """Drop ``None`` values and spell booleans as ``true`` or ``false``."""
     if not params:
         return None
     clean: dict[str, Any] = {}

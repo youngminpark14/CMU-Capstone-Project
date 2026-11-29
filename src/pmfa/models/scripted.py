@@ -1,12 +1,4 @@
-"""Scripted models for tests: the ``Models`` port answered from a fixed script.
-
-A script maps each ``RoleTask`` to either a list of output records, consumed in
-order across the run, or a callable ``(payload) -> output record``. A list item
-or a callable may also be (or raise) an exception, such as ``ModelOutputError``,
-to script a failed call. Every call received is recorded in ``calls``. The
-per-episode call cap from the configuration is honoured, so budget exhaustion
-can be tested.
-"""
+"""Scripted models for tests: the ``Models`` port answered from a fixed script."""
 
 from __future__ import annotations
 
@@ -88,7 +80,7 @@ class ScriptedModels:
         if entry is None:
             raise ScriptExhausted(f"the script has no answers for task {task.value}")
         if callable(entry):
-            return entry(payload)  # a scripted failure raises straight through
+            return entry(payload)
         position = self._positions.get(task, 0)
         if position >= len(entry):
             raise ScriptExhausted(

@@ -87,7 +87,6 @@ def test_malformed_twice_is_a_model_output_error():
 
 
 def test_a_failing_validator_counts_as_malformed():
-    # Quantiles must be non-decreasing; the schema cannot say so, the validator does.
     bad = OUTPUTS[RoleTask.BASELINE].model_dump(mode="json")
     bad["quantiles"] = {"q05": 3, "q25": 2, "q50": 1, "q75": 0, "q95": -1}
     gw, _ = gateway([raw(json.dumps(bad)), raw(json.dumps(bad))])
@@ -166,8 +165,7 @@ def test_the_episode_dollar_cap_is_a_ceiling():
     [("episode", BudgetExhausted), ("run", RunBudgetExhausted)],
 )
 def test_one_cent_below_a_dollar_cap_no_call_is_sent(spent, error):
-    """At $1.99 of $2.00 (or $24.99 of $25.00) the next call could cost more than the cent
-    left: it is refused, so the cap holds instead of ending near a call's cost above it."""
+    """At $1.99 of $2.00, or $24.99 of $25.00, a call that could cost more is refused."""
     from pmfa.records.episode import Usage
 
     config = make_config(budget={"max_usd_per_episode": "2.00", "max_usd_per_run": "25.00"})
@@ -194,7 +192,7 @@ def test_a_repair_retry_also_needs_dollar_budget_for_its_worst_case():
 
 
 def test_a_cached_answer_is_served_whatever_its_worst_case(tmp_path):
-    """A cached answer costs the run nothing new, so only what was spent can refuse it."""
+    """A cached answer is served even when the cap leaves no room for a live call."""
     from pmfa.records.episode import Usage
 
     answer = ok(OUTPUTS[RoleTask.SCORE], tokens=(40_000, 2_000))
@@ -279,11 +277,7 @@ def test_cache_hit_skips_the_model_and_keeps_the_recorded_cost(tmp_path):
 
 
 def test_a_repaired_answer_from_the_cache_counts_the_two_calls_it_took(tmp_path):
-    """A rerun from the cache must meet the call cap where the first run did.
-
-    The first reproducible paid run differed from its rerun in one number: an
-    episode with a repaired answer counted 15 calls live and 14 from the cache.
-    """
+    """A repaired answer served from the cache counts the same two calls as the first run."""
     first, _ = gateway([raw("bad"), ok(MATCH_OUT)], cache_dir=tmp_path)
     assert first.call(RoleTask.MATCH, MATCH_IN, episode_id="e").meta.repaired
     again, backend = gateway([], cache_dir=tmp_path, recorder=CassetteRecorder(tmp_path / "c"))
@@ -349,7 +343,7 @@ def test_cassette_records_then_replays(tmp_path):
 
 
 def test_a_replay_charges_the_same_seconds_as_the_live_calls_did(tmp_path):
-    """A live call does not take a whole number of milliseconds; a cassette stores milliseconds."""
+    """Attempts of fractional milliseconds replay from a cassette as the same seconds."""
     gw, _ = gateway(
         [ok(MATCH_OUT), raw("bad"), ok(MATCH_OUT), ok(MATCH_OUT), raw("x"), raw("y")],
         recorder=CassetteRecorder(tmp_path),
@@ -370,8 +364,7 @@ def test_a_replay_charges_the_same_seconds_as_the_live_calls_did(tmp_path):
     assert gw.usage("ep-1").seconds == 4.94  # four attempts of 1.235 s
     assert gw.usage("ep-2").seconds == 2.47
 
-    # Uneven attempts: 0.3 s, then a repaired call of 0.1 s and 0.2 s. Their float sum is
-    # not 0.6 unless the meter keeps seconds to the millisecond.
+    # Uneven attempts: 0.3 s, then a repaired call of 0.1 s and 0.2 s.
     ends = iter([0.0, 0.3, 0.3, 0.4, 0.4, 0.6])
     uneven, _ = gateway(
         [ok(MATCH_OUT), raw("bad"), ok(MATCH_OUT)],
@@ -464,7 +457,7 @@ def test_a_cached_score_answer_missing_a_scenario_is_not_served(tmp_path):
         user=prompt.user,
         output_type=ScoreOutput,
     )
-    ResponseCache(tmp_path).put(  # as a cache made before the gateway checked it holds one
+    ResponseCache(tmp_path).put(
         CachedAnswer(
             key=key,
             task="score",
@@ -504,7 +497,7 @@ def test_the_retry_of_a_score_answer_missing_a_scenario_also_needs_budget():
 
 
 def test_a_tapped_call_that_failed_after_being_charged_replays_its_charge():
-    """The tap records what the gateway charged for a failed call, so its trace replays the same."""
+    """The tap records what the gateway charged for a failed call, and replays that charge."""
     from pmfa.models.cassette import ModelTap
 
     worst = score_worst_case(make_config())
@@ -530,7 +523,7 @@ def test_a_tapped_call_that_failed_after_being_charged_replays_its_charge():
 
 
 def test_a_call_the_api_client_failed_is_on_the_cassette_and_replays_the_same(tmp_path):
-    """The live modes record through the gateway: a failed call must not be missing."""
+    """A call the API client failed is recorded on the cassette and replays the same."""
 
     def times_out(request):  # type: ignore[no-untyped-def]
         raise TimeoutError("request timed out after the SDK's retries")
@@ -557,8 +550,7 @@ def test_a_call_the_api_client_failed_is_on_the_cassette_and_replays_the_same(tm
 
 
 def test_a_call_that_fails_in_the_client_is_charged_its_worst_case_and_reaches_the_cap():
-    """The provider may have answered and billed a call that then failed: nothing says what
-    it cost, so it is charged the most it could, and repeated failures stop at the run's cap."""
+    """A failed client call is charged its worst case, and repeated failures stop at the cap."""
 
     def fails_after_the_answer(request):  # type: ignore[no-untyped-def]
         raise RuntimeError("the runner raised after the provider answered")
@@ -572,7 +564,6 @@ def test_a_call_that_fails_in_the_client_is_charged_its_worst_case_and_reaches_t
             gw.call(RoleTask.SCORE, SCORE_IN, episode_id=f"e{n}")
         assert gw.usage(f"e{n}").cost_usd == one
         assert gw.run_usage().cost_usd == one * n
-        # The charge is a worst case, not known spending, and is counted apart.
         assert gw.run_usage().failed_calls == n and gw.run_usage().failed_cost_usd == one * n
     with pytest.raises(RunBudgetExhausted, match="charged of"):  # the fourth is never sent
         gw.call(RoleTask.SCORE, SCORE_IN, episode_id="e4")
@@ -580,9 +571,7 @@ def test_a_call_that_fails_in_the_client_is_charged_its_worst_case_and_reaches_t
 
 
 def test_the_reservation_covers_every_send_the_client_may_make():
-    """A backend whose client retries may send one attempt three times, each billable: the cap
-    check reserves all three sends and a failed attempt is charged all three, so the meter
-    never ends above the cap. An attempt that returns is charged what it reports."""
+    """Each attempt is reserved and charged for every send a retrying client may make."""
 
     def times_out(request):  # type: ignore[no-untyped-def]
         raise TimeoutError("request timed out after the SDK's retries")

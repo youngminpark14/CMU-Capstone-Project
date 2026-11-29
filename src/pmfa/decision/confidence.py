@@ -1,7 +1,4 @@
-"""The origin rule: whether the evidence behind a forecast is enough to trade on.
-
-Confidence itself is computed with the forecast, in ``pmfa.forecast.aggregate``.
-"""
+"""The origin rule: whether the evidence behind a forecast is enough to trade on."""
 
 from __future__ import annotations
 
@@ -14,11 +11,7 @@ MIN_SECONDARY_ORIGINS = 2
 
 
 def origin_rule_met(origins: Sequence[Origin]) -> bool:
-    """One primary origin, or two independent secondary origins.
-
-    Origins arrive already merged (``Knowledge.origins`` returns independent
-    ones), so distinct origin ids count as independent.
-    """
+    """One primary origin, or two independent secondary origins."""
     if any(o.is_primary for o in origins):
         return True
     secondary = {o.origin_id for o in origins if not o.is_primary}

@@ -1,21 +1,4 @@
-"""Read-only Kalshi market data behind the ``Exchange`` port.
-
-:class:`KalshiData` serves series, events, markets, order books, candles and
-liquidity from public endpoints, on whichever host its client points at
-(production for shadow mode, demo for demo mode). It has no order, cancel or
-portfolio methods, and it never needs a signer.
-
-Kalshi splits its data at a moving **historical cutoff** (``GET
-/historical/cutoff``): markets that settled before ``market_settled_ts``, and
-their candles, disappear from the live endpoints (which answer 404) and are
-served by ``/historical/markets...``. Events and series stay on the live
-endpoints, but an archived event lists no markets there. Every read below
-therefore merges or falls back across the two sides, so callers never need
-to know where a market currently lives.
-
-Reads are "as of the world's clock": the order book is stamped with
-``clock.now()``, and candle and event windows are clamped to it.
-"""
+"""Read-only Kalshi market data behind the ``Exchange`` port."""
 
 from __future__ import annotations
 
@@ -45,13 +28,13 @@ from pmfa.world.kalshi.parse import (
 )
 
 EVENTS_PAGE_LIMIT = 200
-"""``GET /events`` allows at most 200 per page (checked: 201 is a 400)."""
+"""``GET /events`` allows at most 200 per page."""
 MARKETS_PAGE_LIMIT = 1000
 """``GET /markets`` and ``GET /historical/markets`` allow at most 1000 per page."""
 MAX_CANDLES_PER_REQUEST = 5000
 """Both candlestick endpoints reject a range of more than 5000 periods with a 400."""
 CUTOFF_TTL = timedelta(minutes=5)
-"""How long a fetched cutoff is reused. It advances about once a day."""
+"""How long a fetched cutoff is reused."""
 
 _LIVE_STATUSES = frozenset({MarketStatus.UNOPENED, MarketStatus.OPEN, MarketStatus.PAUSED})
 
@@ -74,15 +57,7 @@ class KalshiData:
         return parse_series(self.client.get(f"/series/{series_ticker}"))
 
     def list_events(self, series_ticker: str, *, include_closed: bool = False) -> list[Event]:
-        """Events of a series with their markets, open events only unless asked.
-
-        Open: ``GET /events?status=open&with_nested_markets=true`` (an event is
-        open when any of its markets is). With ``include_closed``, every event
-        of the series; markets behind the cutoff are added from one paged read
-        of ``GET /historical/markets?series_ticker=...``. Events left with no
-        market on either side are dropped, since an event is defined by its
-        markets.
-        """
+        """Events of a series with their markets, open events only unless asked."""
         params: dict[str, Any] = {
             "series_ticker": series_ticker,
             "with_nested_markets": True,
@@ -103,14 +78,7 @@ class KalshiData:
         return sorted(events, key=lambda e: (e.close_time, e.event_ticker))
 
     def get_event(self, event_ticker: str) -> Event:
-        """One event with its markets, rules, strikes and quotes.
-
-        Reads ``GET /events/{ticker}?with_nested_markets=true``. When none of
-        the live markets is still trading (or none is listed, as for an archived
-        event), ``GET /historical/markets?event_ticker=...`` is merged in, live
-        objects winning on a shared ticker. Raises ``NotFound`` for an unknown
-        event or one with no market on either side.
-        """
+        """One event with its markets, rules, strikes and quotes."""
         body = self.client.get(f"/events/{event_ticker}", {"with_nested_markets": True})
         raw = body.get("event") or {}
         if not raw:
@@ -134,7 +102,7 @@ class KalshiData:
         return event
 
     def get_market(self, ticker: str) -> Market:
-        """``GET /markets/{ticker}``, falling back to ``GET /historical/markets/{ticker}`` on a 404."""
+        """One market from the live endpoint, or from the historical one on a 404."""
         try:
             market = parse_market(self.client.get(f"/markets/{ticker}")["market"])
         except NotFound:
@@ -144,11 +112,7 @@ class KalshiData:
         return market
 
     def get_order_book(self, ticker: str) -> OrderBook:
-        """The book now, stamped with the clock's time.
-
-        The exchange answers an unknown ticker with an empty book rather than a
-        404, so an empty book does not prove the market exists.
-        """
+        """The book now, stamped with the clock's time."""
         body = self.client.get(f"/markets/{ticker}/orderbook")
         return parse_orderbook(body, ticker, self.clock.now())
 
@@ -161,33 +125,7 @@ class KalshiData:
         interval_minutes: int,
         series_ticker: str | None = None,
     ) -> list[Candle]:
-        """Candles whose period ends in ``(start, end]``, from whichever side holds the market.
-
-        The algorithm:
-
-        1. Clamp ``end`` to the clock's time; an empty window returns ``[]``.
-        2. Route. Look the market up (``get_market``: live, then historical on a
-           404) and read the cutoff (``GET /historical/cutoff``, reused for five
-           minutes). The market is *historical* when it settled before
-           ``market_settled_ts``, else *live*. The settlement time is remembered
-           per ticker, so later calls skip the lookup.
-        3. Chunk. Split ``(start, end]`` into consecutive windows of at most
-           5000 periods (the per-request maximum; 1-minute candles therefore
-           come about 3.5 days at a time). Each window ``(a, b]`` is requested
-           as ``start_ts = a + 1``, ``end_ts = b`` in whole Unix seconds, since
-           the exchange includes candles ending on or after ``start_ts`` and on
-           or before ``end_ts``.
-        4. Fetch each window from the routed side: live is
-           ``GET /series/{series}/markets/{ticker}/candlesticks`` (the series
-           comes from ``series_ticker`` or the market's event), historical is
-           ``GET /historical/markets/{ticker}/candlesticks``. If a window gets a
-           404 because the cutoff moved since routing, switch sides once and
-           repeat that window; the remaining windows use the new side.
-        5. Keep candles ending in ``(start, end]``, one per end time, oldest first.
-
-        The exchange omits periods in which nothing changed, so the result can
-        have gaps; a period with no trades has ``price = None``.
-        """
+        """Candles whose period ends in ``(start, end]``, from whichever side holds the market."""
         if interval_minutes not in CANDLE_INTERVALS:
             raise ValueError(f"interval_minutes must be one of {CANDLE_INTERVALS}")
         end = min(end, self.clock.now())
@@ -244,26 +182,7 @@ class KalshiData:
         closing_to: datetime,
         dropped: dict[str, str] | None = None,
     ) -> Iterator[Event]:
-        """Every event of a series whose close time is in ``[closing_from, closing_to]``.
-
-        Both sides of the cutoff are read, so settled events come with their
-        markets, rules and results. ``closing_to`` is clamped to the clock's
-        time. An event's close time is its latest market close.
-
-        1. Live: page through ``GET /events?series_ticker=...&with_nested_markets
-           =true&min_close_ts=...`` (events with a market closing at or after
-           ``closing_from``). Archived events are listed too, without markets.
-        2. Historical: page once through ``GET /historical/markets
-           ?series_ticker=...`` and group the markets by event.
-        3. Merge per event (live objects win on a shared ticker). An archived
-           event whose markets close in the window but which the live list
-           left out is fetched with ``GET /events/{ticker}``.
-        4. Yield the events whose close time is in the window, earliest first.
-
-        ``dropped``, when given, receives every listed event that is not
-        yielded, with the reason: no markets on either side, or a close time
-        outside the window (an event still open at the build time, say).
-        """
+        """Every event of a series whose close time is in ``[closing_from, closing_to]``."""
         dropped = {} if dropped is None else dropped
         closing_to = min(closing_to, self.clock.now())
         if closing_to < closing_from:

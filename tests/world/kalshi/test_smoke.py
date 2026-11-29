@@ -1,4 +1,4 @@
-"""Opt-in: read one series from the live production API. Set PMFA_SMOKE=1 to run; never in CI."""
+"""Opt-in: read one series from the live production API."""
 
 from __future__ import annotations
 

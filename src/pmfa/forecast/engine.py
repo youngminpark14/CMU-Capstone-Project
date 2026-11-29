@@ -1,35 +1,4 @@
-"""The forecast engine: beam search over a scenario tree, one level per step.
-
-It turns an event, its evidence and a ``Models`` port into a ``Forecast``. It does
-no I/O of its own: model calls go through the ``Models`` port, and sizing, extra
-evidence, persistence and tradability come in as callbacks. The episode
-controller runs the loop as graph nodes and checkpoints the ``SearchState``
-between them::
-
-    state = engine.start(request)
-    while not engine.done(state):
-        state = engine.step(state)      # generate, check, score and select one level
-    result = engine.finish(state)
-
-``run(request)`` does exactly that in one call.
-
-One step, for each parent of the level (the root at the first level, otherwise
-every expanded scenario of the level above):
-
-1. GENERATE up to ``max_thoughts_per_node`` thoughts about the level's scheduled event;
-2. run the code checks; a failing scenario is deleted with its checks on the node;
-3. SCORE the surviving siblings in one call (the critic never sees the
-   generator's rationale), honour evidence requests (at most once per scenario
-   and ``max_evidence_followups`` per episode) with one re-score, and validate
-   the answer in code;
-
-then select: the ``beam_width`` best by ``path mass x evidence support`` (tie rule
-in ``support``) are expanded, one more may take the protected slot, the rest are
-frozen. At the resolution level every scored scenario is a leaf.
-
-``BudgetExhausted`` stops the search: what was scored so far is aggregated and the
-forecast says ``budget_exhausted``. ``ModelOutputError`` propagates.
-"""
+"""The forecast engine: beam search over a scenario tree, one level per step."""
 
 from __future__ import annotations
 
@@ -97,11 +66,7 @@ def _traded_cost(size: SizingSummary) -> Decimal:
 
 
 def size_move(a: SizingSummary, b: SizingSummary) -> Decimal:
-    """How far apart two sizing results are, in dollars of cost.
-
-    The cost difference when both buy the same side of the same market (or either
-    does not trade); the sum of both costs when they trade different things.
-    """
+    """How far apart two sizing results are, in dollars of cost."""
     if a.trades and b.trades and (a.market_ticker, a.side) != (b.market_ticker, b.side):
         return _traded_cost(a) + _traded_cost(b)
     return abs(_traded_cost(a) - _traded_cost(b))
@@ -146,7 +111,7 @@ class _Work:
 
 
 class ForecastEngine:
-    """Beam search over scenarios for one event. Dependencies are fixed; the state is not."""
+    """Beam search over scenarios for one event."""
 
     def __init__(
         self,

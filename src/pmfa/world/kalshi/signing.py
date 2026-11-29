@@ -1,20 +1,4 @@
-"""Kalshi request signing, for the demo executor's private endpoints.
-
-Per Kalshi's API-key documentation (checked 2026-11-25):
-
-- Three headers: ``KALSHI-ACCESS-KEY`` (the key id), ``KALSHI-ACCESS-TIMESTAMP``
-  (Unix time in **milliseconds**) and ``KALSHI-ACCESS-SIGNATURE``.
-- The signature is base64 over ``timestamp + METHOD + path``, where the path is
-  the full request path **including** the ``/trade-api/v2`` prefix and
-  **without** the query string.
-- Ed25519 keys sign that text directly. RSA keys use RSA-PSS with SHA-256,
-  MGF1-SHA-256 and a salt as long as the digest (32 bytes).
-- The PEM header does not say which kind of key it is, so the type is read
-  from the parsed key.
-
-Key material is never logged, printed or put in a ``repr``. Only the demo
-adapter loads a signer; the production adapter never calls :func:`load_signer`.
-"""
+"""Kalshi request signing, for the demo executor's private endpoints."""
 
 from __future__ import annotations
 
@@ -62,14 +46,7 @@ def sign_text(private_key: PrivateKey, text: str) -> str:
 
 
 def load_private_key(pem: str | bytes) -> PrivateKey:
-    """Parse an unencrypted PEM private key (PKCS#8 or PKCS#1).
-
-    PEM text copied into a single-line environment variable often carries
-    literal ``\\n`` sequences instead of newlines; those are accepted. So is
-    the key's base64 body alone, without its ``BEGIN`` and ``END`` lines, which
-    is what an environment-variable form keeps of a pasted multi-line value: it
-    is read as DER, which holds a PKCS#8 or a PKCS#1 key alike.
-    """
+    """Parse an unencrypted PEM private key (PKCS#8 or PKCS#1)."""
     text = pem.decode("utf-8") if isinstance(pem, bytes) else pem
     text = text.strip().replace("\\r\\n", "\n").replace("\\n", "\n")
     try:
@@ -78,7 +55,6 @@ def load_private_key(pem: str | bytes) -> PrivateKey:
         else:
             key = serialization.load_der_private_key(base64.b64decode(text), password=None)
     except (ValueError, TypeError, UnsupportedAlgorithm):
-        # The exception text can quote the input, so it is not chained or repeated.
         raise ConfigError("the Kalshi private key is not a valid unencrypted PEM key") from None
     if not isinstance(key, Ed25519PrivateKey | RSAPrivateKey):
         raise ConfigError("the Kalshi private key must be Ed25519 or RSA")
@@ -86,7 +62,7 @@ def load_private_key(pem: str | bytes) -> PrivateKey:
 
 
 class KalshiSigner:
-    """Signs requests for one API key. Holds the key; never shows it."""
+    """Signs requests for one API key."""
 
     def __init__(
         self,
@@ -109,7 +85,7 @@ class KalshiSigner:
         return sign_text(self._key, text)
 
     def headers(self, method: str, path: str) -> dict[str, str]:
-        """The three ``KALSHI-ACCESS-*`` headers for a request to ``path`` (full path, query ignored)."""
+        """The three ``KALSHI-ACCESS-*`` headers for a request to ``path`` (query ignored)."""
         timestamp = self._now_ms()
         return {
             KEY_HEADER: self.key_id,
@@ -122,14 +98,7 @@ class KalshiSigner:
 
 
 def load_signer(config: Config, *, environ: Mapping[str, str] | None = None) -> KalshiSigner | None:
-    """The demo signer from the environment, or ``None`` when no credentials are set.
-
-    Reads the variables *named* in ``config.kalshi``: the key id, and the
-    private key either as PEM text or as a path to a PEM file (the text wins
-    if both are set). Raises :class:`ConfigError` when only part of a
-    credential is present or the key does not parse; messages name variables,
-    never values.
-    """
+    """The demo signer from the environment, or ``None`` when no credentials are set."""
     env = os.environ if environ is None else environ
     cfg = config.kalshi
     key_id = env.get(cfg.demo_key_id_env, "").strip()

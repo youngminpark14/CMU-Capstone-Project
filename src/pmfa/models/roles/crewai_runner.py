@@ -1,22 +1,4 @@
-"""The CrewAI runner: each role is a ``crewai.Agent``, run as a single-agent kickoff.
-
-The agent has no tools, no delegation, no memory, no planning, and a single
-iteration. It is bound to the project's backend through ``crewai.BaseLLM``: the
-adapter's ``call()`` receives CrewAI's messages and the response model, sends
-exactly that system and user text to the backend, and returns the validated
-record, which CrewAI 1.15 hands back unchanged after one LLM call.
-
-When the backend's answer does not parse, or the backend raises, the adapter
-does not return text to CrewAI (CrewAI would then make extra "convert this to
-JSON" calls the gateway cannot meter). It keeps the completion or the error and
-aborts the kickoff with an exception CrewAI's rate-limit retry does not match;
-the runner hands the completion to the gateway, which owns the repair retry.
-
-Telemetry, tracing, the version check, and console output are turned off before
-CrewAI is first imported, whatever the inherited environment says, and CrewAI's
-import-time ``load_dotenv()`` is switched off (``PYTHON_DOTENV_DISABLED``): secrets
-come from the process environment only, never from a ``.env`` file.
-"""
+"""The CrewAI runner: each role is a ``crewai.Agent``, run as a single-agent kickoff."""
 
 from __future__ import annotations
 
@@ -42,22 +24,17 @@ QUIET_ENV: dict[str, str] = {
     "CREWAI_DISABLE_VERSION_CHECK": "true",
     "PYTHON_DOTENV_DISABLED": "1",
 }
-"""Assigned before CrewAI is imported, overriding any inherited value.
-
-An inherited ``CREWAI_TRACING_ENABLED=true`` would otherwise turn tracing back on,
-and CrewAI calls ``load_dotenv()`` on import, which would read a ``.env`` file
-found above the installed package (the project root for an in-repository venv).
-"""
+"""Environment values set before CrewAI is imported, overriding inherited ones."""
 
 CONTEXT_WINDOW = 1_000_000
-"""Reported to CrewAI so it never summarizes a long prompt behind the gateway's back."""
+"""The context window, in tokens, reported to CrewAI."""
 
 _adapter_class: type | None = None
 _import_lock = threading.Lock()
 
 
 class _KickoffAborted(Exception):
-    """Stops a kickoff whose answer the gateway must handle. Its message matches no retry marker."""
+    """Stops a kickoff whose answer the gateway must handle."""
 
 
 def _load_crewai() -> type:
@@ -117,8 +94,6 @@ def _load_crewai() -> type:
                     )
                 except Exception as exc:
                     failure = exc
-                # Raised outside the except block so the abort carries no __context__:
-                # CrewAI's rate-limit retry walks the exception chain.
                 if failure is not None:
                     self._outcome = failure
                     raise _KickoffAborted("backend call failed")
@@ -226,7 +201,6 @@ class CrewAIRunner:
             llm._outcome = None
             llm._calls = 0
             if _in_event_loop():
-                # kickoff() returns a coroutine inside a running loop; run it on a plain thread.
                 with concurrent.futures.ThreadPoolExecutor(max_workers=1) as pool:
                     result, aborted = pool.submit(_kickoff, agent, text, spec.output_type).result()
             else:
@@ -244,7 +218,7 @@ class CrewAIRunner:
 
 
 def _kickoff(agent: Any, text: str, output_type: type[Record]) -> tuple[Any, bool]:
-    """Run one kickoff with console output suppressed. Returns (result, aborted)."""
+    """Run one kickoff with console output suppressed."""
     from crewai_core.printer import set_suppress_console_output
 
     token = set_suppress_console_output(True)

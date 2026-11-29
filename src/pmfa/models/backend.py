@@ -1,34 +1,4 @@
-"""Backends: the one place a prompt becomes a request to a model.
-
-A backend takes a system text, a user text, and the output record type, and
-returns a ``Completion``: the parsed record when the answer parsed, else the raw
-text, plus usage, the model that actually served the answer, and the stop
-reason. Validation, repair, budgets, caching, and cassettes live in the gateway,
-not here.
-
-``AnthropicBackend`` goes through LangChain's ``ChatAnthropic`` with native
-JSON-schema structured output. Facts checked against the pinned versions
-(langchain-anthropic 1.7.12, anthropic 2.14):
-
-- Effort goes in ``output_config.effort``. It is passed through the
-  ``output_config`` field rather than ChatAnthropic's ``effort`` field, because
-  the ``effort`` field also makes LangChain add an adaptive ``thinking`` block,
-  and this project sends no thinking parameter.
-- ``temperature``, ``top_p`` and ``top_k`` are left unset, so none is sent.
-- The server-side refusal fallback is the beta header
-  ``server-side-fallback-2026-07-01`` with ``fallbacks: "default"``. Claude
-  Haiku 5.5 has no server-side fallback (the API returns a 400 for a list and
-  ignores ``"default"``), so it is sent only for the models listed in
-  ``SERVER_FALLBACK_MODELS``.
-- The answer's top-level ``model`` names the model that served it, which
-  differs from the requested one after a fallback.
-- A key that is not scoped to one workspace must name the workspace on every
-  request in the ``anthropic-workspace-id`` header; the API answers 400
-  without it (Claude API reference, 2026-11-27). A key created for one
-  workspace needs nothing. The SDK reads ``ANTHROPIC_WORKSPACE_ID`` only for
-  profile credentials, so the backend sends the header itself when that
-  variable is set.
-"""
+"""Backends: the one place a prompt becomes a request to a model."""
 
 from __future__ import annotations
 
@@ -55,7 +25,7 @@ SERVER_FALLBACK_MODELS: frozenset[str] = frozenset(
         "claude-sonnet-5-5",
     }
 )
-"""Models whose documentation lists the server-side refusal fallback (Claude API reference, 2026-11)."""
+"""Models that support the server-side refusal fallback."""
 
 
 @dataclass(frozen=True)
@@ -65,7 +35,7 @@ class Completion:
     parsed: Record | None
     """The answer parsed as the output record, or None when it did not parse or validate."""
     raw_text: str
-    """The answer's text, kept so a failed parse can be shown back to the model in the repair retry."""
+    """The answer's raw text, shown back to the model in the repair retry."""
     input_tokens: int
     output_tokens: int
     served_model: str
@@ -94,13 +64,7 @@ class MissingApiKey(ConfigError):
 
 
 class AnthropicBackend:
-    """The Claude API through ``langchain_anthropic.ChatAnthropic``.
-
-    The API key is read from the environment variable named in
-    ``config.models.api_key_env`` at call time, handed to the client, and never
-    logged or stored on this object. ``http_client`` exists so tests can give
-    the SDK a transport that captures requests; in normal use it is None.
-    """
+    """The Claude API through ``langchain_anthropic.ChatAnthropic``."""
 
     def __init__(
         self,
@@ -131,10 +95,7 @@ class AnthropicBackend:
 
     @property
     def sends_per_attempt(self) -> int:
-        """How many requests one ``complete`` may send: the first and the client's own retries.
-
-        Each may be billed, so the gateway reserves the worst case of all of them.
-        """
+        """How many requests one ``complete`` may send: the first and the client's own retries."""
         return 1 + self.max_retries
 
     def uses_fallback(self, model: str) -> bool:
@@ -174,8 +135,6 @@ class AnthropicBackend:
         if self._http_client is not None:
             import anthropic
 
-            # ChatAnthropic builds its SDK client lazily in a cached property;
-            # replacing it is how a test transport reaches the wire layer.
             llm._client = anthropic.Client(**llm._client_params, http_client=self._http_client)
         structured = llm.with_structured_output(output_type, method="json_schema", include_raw=True)
         result = structured.invoke([SystemMessage(content=system), HumanMessage(content=user)])

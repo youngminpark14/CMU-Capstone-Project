@@ -1,34 +1,4 @@
-"""The dry-run estimate: model calls and dollars per system, with its assumptions stated.
-
-Nothing here calls a model. Calls are counted from the schedule and the tree
-the configuration allows:
-
-- each one-call baseline makes one call per scoring point;
-- a scheduled pipeline episode makes two Researcher calls (plan, select), one
-  generator and one critic call per expanded parent (one parent at the first
-  level, then the beam plus the protected slot at each further level, the
-  depth being the calendar entries between the as-of time and the close plus
-  the resolution, as the engine computes it), plus up to
-  ``forecast.max_evidence_followups`` evidence follow-ups of one Researcher call
-  each and one critic re-score per scoring call that had follow-ups, priced on
-  the slot of its level (the depth-1 critic at the first level), capped by
-  ``budget.max_calls_per_episode`` (the dearest calls kept);
-- a news-triggered pipeline episode adds one Monitor call and, since the event
-  it will match is unknown, is bounded with a full-depth tree.
-
-The maximum counts no repair retries. The gateway gives an unusable answer one
-metered retry, so an episode could make up to twice the counted calls (within
-its call cap); the plan says so next to the maximum, and the run's dollar cap,
-which the gateway checks at each call's worst case, is the ceiling on what the
-meter charges.
-
-The floor is what a run costs if every episode stops after its first call.
-A call's price is the mean recorded cost of answers to the same task on the
-same model in the response cache when there are any; otherwise the token
-assumptions below times the catalog price. Baseline calls always use the
-assumptions: the cache does not record whether an answer was given passages,
-so a recorded mean would blend the prompt-only and the with-passages calls.
-"""
+"""The dry-run estimate: model calls and dollars per system, with its assumptions stated."""
 
 from __future__ import annotations
 
@@ -56,12 +26,7 @@ TOKEN_ASSUMPTIONS: dict[str, tuple[int, int]] = {
     "baseline": (1500, 6000),
     "baseline_with_passages": (4500, 6000),
 }
-"""Assumed (input, output) tokens per call when the cache has no recorded cost.
-
-Output includes thinking at the configured effort, which is why the critic and
-the baseline (high effort) are assumed to write far more than their visible
-answer. Input for the passage-reading calls assumes about eight 250-word passages.
-"""
+"""Assumed (input, output) tokens per call when the cache has no recorded cost."""
 
 
 def recorded_costs(cache_dir: str | Path) -> dict[tuple[str, str], tuple[Decimal, int]]:
@@ -88,9 +53,6 @@ class CallPricer:
 
     def __call__(self, task: RoleTask, slot: ModelSlot, *, with_passages: bool = True) -> Decimal:
         model = self.config.models.slots[slot].model
-        # The cache does not record whether a baseline answer had passages, so its
-        # mean would blend prompt-only and with-passages answers; the baseline is
-        # priced from the token assumptions instead.
         hit = None if task is RoleTask.BASELINE else self.recorded.get((task.value, model))
         if hit is not None:
             self.used.add(
@@ -130,13 +92,9 @@ def _episode_bound(
     scores = [price(RoleTask.SCORE, ModelSlot.CRITIC_DEPTH1)]
     scores += [price(RoleTask.SCORE, ModelSlot.CRITIC_DEEP)] * (parents - 1)
     priced += scores
-    # Each follow-up is one Researcher call. The engine then re-scores a parent's
-    # children once, on the critic slot of that parent's level, so there are at
-    # most min(follow-ups, scoring calls) re-scores; the bound puts them on the
-    # dearest scoring calls (the depth-1 critic's first).
+    # Each follow-up is one Researcher call plus at most one re-score, the dearest first.
     priced += [price(RoleTask.SELECT_PASSAGES, ModelSlot.RESEARCHER)] * followups
     priced += sorted(scores, reverse=True)[: min(followups, len(scores))]
-    # Under the episode's call cap, the dearest calls are the ones kept.
     priced = sorted(priced, reverse=True)[: config.budget.max_calls_per_episode]
     return len(priced), sum(priced, Decimal("0"))
 

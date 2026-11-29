@@ -1,40 +1,4 @@
-"""``pmfa ask``: one shadow-mode episode now, on one market of one series, decided by the person.
-
-It is shadow mode, not a new run mode: live production prices read-only, live
-evidence, live models, a paper fill, nothing sent to any exchange. One run, in
-order (:func:`run_ask`, each step reported through ``say``):
-
-1. Open the shadow session with review on, on the loaded configuration with
-   the asked series switched on in memory (:func:`asked_config`). Refused
-   before anything is read: a halted shadow mode (:func:`check_halt`), a shadow
-   stage at ``autonomous``, since routing could then place an order without
-   asking (:func:`check_stage`), and the live gateway without an API key
-   (:func:`check_api_key`).
-2. Pick the event: the series' open event that closes soonest among those
-   closing at least ``min_minutes`` from now and within the fast-path window,
-   so the episode takes the fast path (:func:`choose_event`); or the event of
-   ``--market``.
-3. Pick the market: ``--market``, else the one whose YES mid is nearest 0.50
-   (:func:`choose_market`), and focus the world on it
-   (``pmfa.world.focus``): the event then has that one market, so the ladder
-   outcome space has two outcomes.
-4. Gather the sources as of now: the live evidence is polled and indexed as a
-   shadow pass does it, with the series' feeds among the feeds read, and, for
-   a series with a ``spot_product``, the Coinbase price snapshot is read, stored
-   and indexed, replacing earlier snapshots in the index (:func:`gather_sources`).
-   A source that cannot be read is a note.
-5. Run one episode through the controller, on a schedule-kind trigger that names
-   the event (:func:`asked_trigger`), so the match step makes no model call.
-6. When it pauses for review, ask the person (``decide``) and resume it through
-   ``pmfa.live.session.decide``, the code ``pmfa review`` uses. The proposal is
-   decided in the run, never left for later (see ``Decide``).
-7. Write ``runs/ask/<time>-<market>/``: the kept sources, ``answer.md`` and
-   ``episode.json`` (:func:`write_folder`), whatever the episode's exit.
-
-No role sees the market's price: it is read only to tell the person, after the
-episode, and never enters a document or a role's input. Times come from the
-world's clock. The functions here print nothing; the command echoes ``say``.
-"""
+"""``pmfa ask``: one shadow-mode episode now, on one market of one series, decided by the person."""
 
 from __future__ import annotations
 
@@ -73,23 +37,18 @@ Say = Callable[[str], None]
 Choice = tuple[ReviewDecision, int | None]
 """A person's decision: approve, reject, or resize to a number of contracts."""
 Decide = Callable[[ReviewCard], Choice]
-"""Shown the review card, returns the person's decision. An asked proposal is always decided in
-the run: ``pmfa review`` runs on the loaded configuration, where the asked series may be off,
-so its gate would refuse to approve it later."""
+"""Shown the review card, returns the person's decision."""
 
 
 class AskError(PmfaError):
-    """What an asked run cannot do, in plain words. Nothing was spent when it is raised."""
+    """What an asked run cannot do, in plain words."""
 
 
 # --------------------------------------------------------------------------- configuration
 
 
 def asked_config(config: Config, series_ticker: str) -> Config:
-    """``config`` with ``series_ticker`` switched on in memory, and nothing else changed.
-
-    Raises ``ConfigError`` naming the configured series when it is not one of them.
-    """
+    """``config`` with ``series_ticker`` switched on in memory, and nothing else changed."""
     found = config.follow.for_ticker(series_ticker)
     if found is None:
         names = ", ".join(s.ticker for s in config.follow.series)
@@ -104,8 +63,7 @@ def asked_config(config: Config, series_ticker: str) -> Config:
 
 
 def check_halt(store: StateStore) -> None:
-    """Refuse to run while shadow mode is halted: every order would be refused after the
-    sources were read and the models paid for."""
+    """Refuse to run while shadow mode is halted."""
     halt = store.get_halt()
     if halt.halted:
         raise AskError(
@@ -116,10 +74,7 @@ def check_halt(store: StateStore) -> None:
 
 
 def check_api_key(world: World) -> None:
-    """Refuse before any fetch when the live gateway has no API key to call with.
-
-    Only whether the variable is set is read; its value is never read here or shown.
-    """
+    """Refuse before any fetch when the live gateway has no API key to call with."""
     import os
 
     from pmfa.models.gateway import Gateway
@@ -128,17 +83,12 @@ def check_api_key(world: World) -> None:
     if isinstance(world.models, Gateway) and not os.environ.get(name):
         raise AskError(
             f"no Anthropic API key: set the environment variable {name} first "
-            "(docs/demo.md shows how). Nothing was read and no model was called."
+            "(README.md shows how). Nothing was read and no model was called."
         )
 
 
 def check_stage(store: StateStore) -> None:
-    """Refuse an autonomous shadow stage: an asked proposal must always wait for the person.
-
-    Routing sends a proposal to the auto tier only at the autonomous stage, and the
-    review policy of the session pauses every other one, so below that stage every
-    asked proposal waits. At that stage nothing is weakened: the run is refused.
-    """
+    """Refuse to run while the shadow stage is autonomous."""
     stage = store.get_stage().stage
     if stage is Stage.AUTONOMOUS:
         raise AskError(
@@ -159,8 +109,7 @@ def minutes_until(moment: datetime, now: datetime) -> int:
 def choose_event(
     events: list[Event], now: datetime, *, min_minutes: int, window_minutes: int
 ) -> Event:
-    """The open event closing soonest among those closing ``min_minutes`` to ``window_minutes``
-    from ``now`` (ties to the lowest ticker). Raises ``AskError`` saying why there is none."""
+    """The open event closing soonest, ``min_minutes`` to ``window_minutes`` from ``now``."""
     low, high = timedelta(minutes=min_minutes), timedelta(minutes=window_minutes)
     fits = [e for e in events if e.markets and low <= e.close_time - now <= high]
     if fits:
@@ -229,8 +178,7 @@ def choose_market(event: Event) -> Market:
 def market_and_event(
     world: World, ticker: str, series_ticker: str, now: datetime
 ) -> tuple[Event, Market]:
-    """The open market ``ticker`` of the asked series, and its event. Raises ``AskError``
-    when it is not open or belongs to another series."""
+    """The open market ``ticker`` of the asked series, and its event."""
     try:
         market = world.exchange.get_market(ticker)
         event = world.exchange.get_event(market.event_ticker)
@@ -248,7 +196,7 @@ def market_and_event(
 
 
 def snapshot_fetcher(config: Config) -> Fetcher:
-    """The fetcher the price snapshot is read through (the seam tests replace)."""
+    """The fetcher the price snapshot is read through."""
     from pmfa.world.evidence.http import PoliteFetcher
 
     return PoliteFetcher.from_config(config)
@@ -265,9 +213,7 @@ class Gathered:
 
 
 def gather_sources(world: World, series: SeriesConfig, fetcher: Fetcher) -> Gathered:
-    """Poll the live evidence and index what is visible now, as a shadow pass does, then read,
-    store and index the series' price snapshot in place of earlier ones. A source that cannot
-    be read is a note."""
+    """Poll and index the live evidence, then read and index the series' price snapshot."""
     from pmfa.live.loop import _index, _new_documents
     from pmfa.world.evidence.spot import snapshot_document
 
@@ -279,8 +225,7 @@ def gather_sources(world: World, series: SeriesConfig, fetcher: Fetcher) -> Gath
         out.notes.append(f"evidence not read: {exc}")
         documents = []
     if series.spot_product:
-        # Earlier runs' snapshots leave the index (the store keeps them), whether or not a new
-        # one is read: they would fill the retrieval slots, and a stale price is no evidence.
+        # Earlier runs' price snapshots leave the index; the store keeps them.
         prefix = f"spot:{series.spot_product}:"
         older = [d.doc_id for d in documents if d.doc_id.startswith(prefix)]
         documents = [d for d in documents if d.doc_id not in older]
@@ -307,7 +252,7 @@ def gather_sources(world: World, series: SeriesConfig, fetcher: Fetcher) -> Gath
 
 
 def asked_trigger(event_ticker: str, at: datetime) -> Trigger:
-    """A schedule-kind trigger naming the event: the match step makes no model call for it."""
+    """A schedule-kind trigger naming the asked event."""
     return Trigger(
         trigger_id=f"schedule:{event_ticker}:asked:{at:%Y%m%dT%H%M%SZ}",
         kind=TriggerKind.SCHEDULE,
@@ -327,8 +272,7 @@ class KeptSource:
 
 
 def kept_passage_ids(record: EpisodeRecord) -> list[str]:
-    """The passages the episode kept: the record's, else the research step's last selection
-    (an episode that ended at the origin rule keeps none in its record)."""
+    """The passages the episode kept: the record's, else the research step's last selection."""
     if record.passage_ids:
         return list(record.passage_ids)
     for step in reversed(record.trace):
@@ -399,11 +343,7 @@ def answer_lines(record: EpisodeRecord, market: Market) -> list[str]:
 
 
 def thin_side_line(record: EpisodeRecord, config: Config) -> str | None:
-    """Why there was no trade when the side with the best edge had too little resting on it.
-
-    Sizing picks among the sides that meet the liquidity floor, so its reason then names
-    the edge of a side the agent did not favour. This reads the size step's candidates.
-    """
+    """Why there was no trade when the side with the best edge had too little resting on it."""
     step = next((t for t in reversed(record.trace) if t.node == "size"), None)
     raw = step.data.get("candidates") if step is not None else None
     if not isinstance(raw, list) or not raw:
@@ -463,11 +403,7 @@ def _slug(text: str, limit: int = 48) -> str:
 
 
 def marked_text(document: Document, used: tuple[int, ...], config: Config) -> str:
-    """The document's text, with the words of the passages the agent used in bold.
-
-    The passages are found the way the index chunked the document
-    (``pmfa.knowledge.chunking``), so the marks cover exactly what was retrieved.
-    """
+    """The document's text, with the words of the passages the agent used in bold."""
     from pmfa.knowledge.chunking import passage_spans
 
     paragraphs = [p.split() for p in re.split(r"\n\s*\n", document.text) if p.split()]
@@ -589,12 +525,7 @@ def run_ask(
     market_ticker: str | None = None,
     min_minutes: int = 10,
 ) -> AskResult:
-    """One asked run (see the module docstring). ``config`` is the loaded configuration.
-
-    Returns exit code 0 when the episode ended in any exit but ``error``, 1 when it
-    could not run or ended in ``error``. Raises ``ConfigError`` for an unknown series
-    or a session that cannot be opened.
-    """
+    """Run one asked episode, let the person decide, and save the run's folder."""
     from pmfa.episode import EpisodeController
     from pmfa.live import session as live_session
     from pmfa.live.text import card_lines, decision_lines

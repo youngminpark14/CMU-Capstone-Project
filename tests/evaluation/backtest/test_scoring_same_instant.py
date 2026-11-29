@@ -1,16 +1,4 @@
-"""The scoring pass keeps fixed as-of times, so two of its episodes can share one instant.
-
-Two scheduled episodes for the Fed event run on one backtest world at the same
-clock time, as two scoring points with the same as-of time would. The first
-buys the hold market, priced from the one-minute candle ending two minutes
-later. The second decides at the same as-of time, so it must read no position,
-balance, equity point or order outcome from the first order.
-
-The store starts with nine unfilled orders from an earlier day, one short of the
-fill-failure window. Counted at the shared instant, the first episode's order
-would make ten and halt the second episode; its outcome is not known until the
-candle ends, so it is not counted then.
-"""
+"""Two scoring-pass episodes that share one as-of instant."""
 
 from __future__ import annotations
 
@@ -110,14 +98,7 @@ def test_a_second_decision_at_the_same_instant_reads_nothing_of_the_first_order(
 def test_a_resolve_at_a_shared_instant_settles_only_what_is_known_then(
     data_config: Config, tmp_path: Path
 ) -> None:
-    """The scoring pass resolves before each point, and a point is never delayed.
-
-    A Fed order from Aug 10 has settled by the CPI three-day point; a CPI order
-    placed at that point has its outcome at the end of a later candle. The
-    resolver runs at that same instant, as it would before a second point with
-    the same as-of time: it settles the Fed market and leaves the CPI order
-    unresolved, and the next decision at that instant reads the Fed result only.
-    """
+    """The scoring pass resolves before each point, and a point is never delayed."""
     from pmfa.episode import EpisodeController
     from pmfa.evaluation.resolver import resolve_outcomes
 

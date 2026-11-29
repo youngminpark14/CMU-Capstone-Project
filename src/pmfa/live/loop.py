@@ -1,39 +1,4 @@
-"""One pass of the live modes, and the foreground loop that repeats it.
-
-A pass (``run_once``), in order:
-
-1. **Refresh the indexes.** The open events of every enabled series go into
-   the events index; new documents (from a poll of the live sources, plus any
-   published since the last look) go into the evidence index.
-2. **Resolve outcomes** with ``pmfa.evaluation.resolver.resolve_outcomes``.
-3. **Reconcile orders whose outcome is unknown**: every ``OUTCOME_UNKNOWN``
-   episode is asked about again (``EpisodeController.reconcile``, which never
-   sends). A reconcile that fails is a note, and the pass goes on.
-4. **Expire due proposals**: a pending proposal past its time, or whose price
-   has passed its edge bound, ends its episode ``expired``.
-5. **Apply the self-halt conditions** (``pmfa.execution.halt.enforce``), and
-   demote a stage when the daily loss stop tripped on two days of the last seven
-   (``StageManager.check_demotion``).
-6. **Detect triggers** (``pmfa.live.triggers``) and run one episode per
-   trigger. When the agent is halted the episodes still run and record their
-   forecasts, and the pipeline refuses every order (exit ``halted``). A trigger
-   whose episode exists and is not done is left alone: another process may be in it.
-7. **Mark equity** in the state store, through the executor's own ``mark``:
-   holdings at their own side's best bid, at cost without one. The paper
-   executor marks at every fill and settlement the same way, so the equity
-   series behind the daily loss stop and the drawdown halt has one definition.
-
-The last look is kept in a small cursor file under the data directory
-(``live-<mode>-cursor.json``), with each open event's last price-move trigger
-that ran (the anchor its next move is measured from, see ``pmfa.live.triggers``). On the very first look there is no cursor:
-the indexes are filled with everything visible, and no document trigger fires,
-since documents published before the agent started watching are background,
-not news.
-
-``run_loop`` repeats passes in the foreground, ``interval_seconds`` apart on the
-world's clock, until stopped (Ctrl-C), until ``max_passes``, or until the run's
-dollar cap is reached. It is a loop a person starts and stops, not a service.
-"""
+"""One pass of the live modes, and the foreground loop that repeats it."""
 
 from __future__ import annotations
 
@@ -100,10 +65,9 @@ class PassSummary(Record):
     pending_review: list[str] = []
     """Proposal ids waiting for a human after this pass."""
     reconciled: list[str] = []
-    """One line per order outcome learned in this pass by asking again: the proposal id and
-    what was found."""
+    """One line per order outcome learned in this pass by asking again."""
     outcome_unknown: list[str] = []
-    """Proposal ids whose order outcome is still unknown after this pass (asked again next pass)."""
+    """Proposal ids whose order outcome is still unknown after this pass."""
     equity: Dollars | None = None
     notes: list[str] = []
     stopped: str = ""
@@ -136,11 +100,7 @@ def read_last_look(path: Path) -> datetime | None:
 
 
 def read_price_anchors(path: Path) -> dict[str, datetime]:
-    """Each event's last price-move trigger that ran, as kept in the cursor file.
-
-    Price moves are measured from these (``pmfa.live.triggers``), so the chain
-    of crossings is the same from one pass to the next.
-    """
+    """Each event's last price-move trigger that ran, as kept in the cursor file."""
     raw = _read_cursor(path).get("price_move_anchors")
     anchors: dict[str, datetime] = {}
     if isinstance(raw, dict):
@@ -180,7 +140,7 @@ def _open_events(world: World, notes: list[str]) -> list[Event]:
 
 
 def _index(knowledge: object, method: str, items: list[Any]) -> int:
-    """Call an ingestion method when the knowledge port has it (the port itself is read-only)."""
+    """Call an ingestion method when the knowledge adapter has it; return its count."""
     fn = getattr(knowledge, method, None)
     if fn is None or not items:
         return 0
@@ -270,13 +230,7 @@ def _expire_due(world: World, controller: EpisodeController, notes: list[str]) -
 
 
 def reconcile_unknown(world: World, controller: EpisodeController, notes: list[str]) -> list[str]:
-    """Ask again about every episode whose order outcome is unknown; one line per outcome learned.
-
-    A reconcile sends nothing, so one that fails (with any exception) is a note and the
-    others still run: a pass must not lose its self-halt checks or its equity mark to
-    an exchange that cannot answer yet. An episode still unknown afterwards adds no
-    line; ``PassSummary.outcome_unknown`` lists it.
-    """
+    """Reconcile every episode whose order outcome is unknown; one line per outcome learned."""
     learned = []
     for episode in world.store.list_episodes(status=EpisodeStatus.OUTCOME_UNKNOWN, limit=1_000_000):
         who = (
@@ -286,7 +240,7 @@ def reconcile_unknown(world: World, controller: EpisodeController, notes: list[s
         )
         try:
             record = controller.reconcile(episode.episode_id)
-        except Exception as exc:  # a reconcile sends nothing: report it and go on
+        except Exception as exc:
             notes.append(f"{who}: order outcome still unknown, reconcile failed: {exc}")
             continue
         if record.status is EpisodeStatus.OUTCOME_UNKNOWN:
@@ -318,13 +272,7 @@ def outcome(record: EpisodeRecord, trigger: Trigger, *, already_run: bool) -> Ep
 
 
 def mark_equity(world: World) -> Decimal:
-    """Record a marked equity point now and return it.
-
-    The executor's ``mark`` records the point itself (the paper executor into its
-    store; the demo executor through its ``equity_sink``, which
-    ``build_demo_world`` sets to the store). An executor without one has no
-    marks, and its at-cost equity is recorded instead.
-    """
+    """Record a marked equity point now and return it."""
     now = world.clock.now()
     mark = getattr(world.executor, "mark", None)
     if callable(mark):
@@ -340,10 +288,7 @@ def mark_equity(world: World) -> Decimal:
 def run_once(
     world: World, controller: EpisodeController, *, resolver: Resolver | None = None
 ) -> PassSummary:
-    """One pass: refresh, resolve, reconcile, expire, self-halt, triggers and episodes, mark equity.
-
-    ``resolver`` replaces ``pmfa.evaluation.resolver.resolve_outcomes`` (tests).
-    """
+    """One pass: refresh, resolve, reconcile, expire, halt checks, episodes, equity mark."""
     from pmfa.episode import episode_id_for
     from pmfa.execution.halt import enforce
     from pmfa.execution.stages import StageManager
@@ -360,7 +305,6 @@ def run_once(
     try:
         documents = _new_documents(world, last_look, started, notes)
     except PmfaError as exc:
-        # An unreachable source must not skip the self-halt checks or the equity mark.
         notes.append(f"evidence not read: {exc}")
         documents = []
     passages = _index(world.knowledge, "index_documents", documents)
@@ -389,7 +333,6 @@ def run_once(
     for trigger in found:
         stored = store.get_episode(episode_id_for(world.mode, trigger))
         if stored is not None and stored.status is not EpisodeStatus.DONE:
-            # Unfinished: another process may be in it (a review in a second terminal).
             outcomes.append(outcome(stored, trigger, already_run=True))
             continue
         episode_id, already = episode_id_for(world.mode, trigger), stored is not None
@@ -466,15 +409,7 @@ def run_loop(
     on_pass: Callable[[PassSummary], None] | None = None,
     resolver: Resolver | None = None,
 ) -> int:
-    """Run passes ``interval_seconds`` apart (start to start, on the world's clock).
-
-    Stops after ``max_passes``, when a pass reports the run's dollar cap was
-    reached, or when the person interrupts it (``KeyboardInterrupt`` propagates
-    to the caller). A pass that fails with a project error (``PmfaError``: a
-    source or the exchange unreachable) is reported as a summary with one
-    ``pass failed`` note, and the loop goes on. ``on_pass`` sees each summary.
-    Returns the passes run.
-    """
+    """Run passes ``interval_seconds`` apart (start to start, on the world's clock)."""
     if interval_seconds <= 0:
         raise ValueError("interval_seconds must be positive")
     interval = timedelta(seconds=interval_seconds)
@@ -484,7 +419,6 @@ def run_loop(
         try:
             summary = run_once(world, controller, resolver=resolver)
         except PmfaError as exc:
-            # One failed pass (a source or the exchange down) is reported; the next one runs.
             summary = _failed_pass(world, start, exc)
         passes += 1
         if on_pass is not None:

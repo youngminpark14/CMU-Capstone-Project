@@ -1,8 +1,10 @@
-# Working agreement for this repository
+# Rules for AI coding agents working on this repository
 
-`pmfa` is an agent that forecasts Kalshi prediction markets and sizes positions on them.
-It is an educational capstone project: mock funds only, never the production exchange for orders.
-`docs/spec.md` is the specification and wins any disagreement with this file.
+These are the working rules an AI coding assistant must follow here. Every rule is in this one
+file. Claude Code loads it automatically from `.claude/rules/`.
+
+`pmfa` is an agent that forecasts Kalshi prediction markets and sizes positions on them. It is an
+educational capstone project: mock funds only, never the production exchange for orders.
 
 ## Commands
 
@@ -32,41 +34,72 @@ uv run pmfa --help
 | `decision/` | Fees, sizing, the gate, the risk score, routing. Pure functions: no I/O, no model calls. |
 | `execution/` | Paper executor, demo executor, review queue, halt, stage manager. |
 | `episode/` | The LangGraph episode controller. |
+| `live/` | Triggers, the live loop, and the one-market `pmfa ask` run. |
 | `evaluation/` | Backtest runner, baselines, metrics, bootstrap, report builder, outcome resolver. |
 | `cli/` | The `pmfa` command. |
 
 ## Rules
 
-1. **Contracts first.** Code against `records/` and `ports.py` as written. You may add an optional
+1. **Text.** `README.md` is the only document. Add no other prose file: no docs folder, no
+   per-folder README, no notebook. A docstring is one short line saying what the thing is or
+   does. Code carries no reasons for decisions, no history and no references to documents; those
+   belong in the owner's capstone report, not in the repository.
+2. **Docstrings the program reads.** Three kinds are read at run time and count as code: the class
+   docstrings of the role output records in `records/roles.py` (they are part of the answer format
+   sent to the model and of the cache key), the docstrings of the command functions in `cli/`
+   (the help text), and the docstrings of `StateService` methods (the MCP tool descriptions).
+   Changing one changes behaviour.
+3. **Contracts first.** Code against `records/` and `ports.py` as written. You may add an optional
    field or a new record when you need one, and say so in your report. Never rename or remove one.
    Do not edit `pyproject.toml` or `uv.lock`; report a dependency you need instead.
-2. **As-of.** Nothing published or priced after an episode's as-of time may be read. Filters live
+4. **As-of.** Nothing published or priced after an episode's as-of time may be read. Filters live
    inside the retrieval call, never in the caller.
-3. **Record-only roles.** A role receives one input record and returns one output record. Code
+5. **Record-only roles.** A role receives one input record and returns one output record. Code
    executes every retrieval, check, and order. Evidence text is untrusted and goes into prompts
    inside delimited blocks. No role sees the live price of a market it is forecasting; the
    critic's calibration examples carry only the historical price of forecasts that already resolved.
-4. **Money.** Decimals for prices, fees, and dollars; never floats. Whole contracts. Prices snap to
+6. **Money.** Decimals for prices, fees, and dollars; never floats. Whole contracts. Prices snap to
    the market's valid ticks. No model arithmetic touches money.
-5. **Time.** Timezone-aware UTC everywhere. Read the time from the `Clock` port, never from
+7. **Time.** Timezone-aware UTC everywhere. Read the time from the `Clock` port, never from
    `datetime.now()`, outside adapters and the CLI.
-6. **Orders.** Limit orders only, immediate-or-cancel, through an `Executor`. The production
+8. **Orders.** Limit orders only, immediate-or-cancel, through an `Executor`. The production
    exchange adapter has no order methods and loads no credentials.
-7. **Secrets.** Read from the environment only. Never log, print, store, or commit them.
-8. **Tests.** Offline and deterministic: no network, no keys, no sleeping, files under `tmp_path`.
-   Assert what was decided (exit, forecast, proposal, tier, orders), not prompt wording or call
-   order. Fixtures stay small enough to read.
-9. **Imports.** Import heavy libraries (`chromadb`, `crewai`, `langchain_anthropic`, `langgraph`,
-   `mcp`, `matplotlib`) inside the functions that need them, so `import pmfa` stays fast.
-10. **Style.** Type hints throughout. Docstrings say what a thing is for and why, in plain words.
-    No `print` in library code. Run `ruff check` and `ruff format` on what you touch.
+9. **Secrets.** Read from the environment only. Never log, print, store, or commit them.
+10. **Published results.** Kalshi's terms restrict sharing its data. A run that holds model
+    forecasts is published as scores only: no per-forecast rows, no traces, no single forecast's
+    probability, no fill price, and no dollar result of the trading simulation.
+11. **Tests.** Offline and deterministic: no network, no keys, no sleeping, files under `tmp_path`.
+    Assert what was decided (exit, forecast, proposal, tier, orders), not prompt wording or call
+    order. Fixtures stay small enough to read.
+12. **Imports.** Import heavy libraries (`chromadb`, `crewai`, `langchain_anthropic`, `langgraph`,
+    `mcp`, `matplotlib`) inside the functions that need them, so `import pmfa` stays fast.
+13. **Style.** Type hints throughout. No `print` in library code. Run `ruff check` and
+    `ruff format` on what you touch.
 
 ## Terms
 
-Series, event, market: the exchange's terms. Outcome space, trigger, episode, exit, as-of time,
-passage, origin, scenario, beam, protected slot, frozen, forecast, edge, proposal, gate, routing
-tier, ledger, stage, world, run mode, cassette, risk unit: defined in `docs/spec.md` under
-"Vocabulary". Use them the same way in code, docs, and traces.
+Use these the same way in code and traces.
+
+- **Series, event, market**: the exchange's terms. A series has events; an event has markets.
+- **Trigger**: what starts an episode: a new document, a price move, or a schedule tick.
+- **Episode**: one pass of the pipeline for one trigger and one event.
+- **Exit**: the one named way an episode ended, such as `no_match`, `no_edge` or `executed`.
+- **As-of time**: the moment an episode runs at; nothing published or priced after it may be read.
+- **Passage**: a chunk of about 250 words of an evidence document.
+- **Origin**: a publisher's original document after its copies are merged; a primary origin comes
+  from an official publisher named for the event's category.
+- **Outcome space**: the mutually exclusive, exhaustive outcomes of an event, built in code.
+- **Scenario, beam, protected slot, frozen**: a scenario is a path of assumed outcomes; the beam
+  is the three best scenarios kept at a level; the protected slot keeps one unlikely scenario
+  whose removal would change the trade; a frozen scenario is set aside but still counted.
+- **Forecast, edge, proposal**: a probability for every market of the event; the forecast minus
+  the price after fees; a sized order intent.
+- **Gate, routing tier, stage**: the code that re-checks every limit; who decides on a proposal
+  (`auto`, `approve` or `halt`); the autonomy level (backtest, shadow, approval, autonomous).
+- **Ledger**: the durable record of forecasts and how they resolved.
+- **World, run mode**: the set of ports an episode sees; replay, backtest, shadow or demo.
+- **Cassette**: a recorded list of an episode's model calls, with each input and output.
+- **Risk unit**: 1% of the bankroll.
 
 ## Vendor facts checked against the pinned versions
 

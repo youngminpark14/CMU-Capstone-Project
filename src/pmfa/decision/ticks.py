@@ -1,10 +1,4 @@
-"""Valid limit prices.
-
-A market lists its valid YES prices in ``price_ranges``: within each range,
-prices from ``start`` to ``end`` in steps of ``step``. A NO price ``q`` is valid
-when the YES price ``1 - q`` is, because buying NO is selling YES on the same
-book. Prices of exactly 0 or 1 are never valid limit prices.
-"""
+"""Valid limit prices."""
 
 from __future__ import annotations
 

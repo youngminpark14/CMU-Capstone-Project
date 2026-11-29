@@ -1,44 +1,4 @@
-"""The backtest runner: score every system on fixed horizons, simulate trading on the news, write it all down.
-
-``run_backtest(config, run_dir=..., systems=...)`` does, in order:
-
-1. **Refuse a leaky window.** ``assert_window_after_cutoffs``: no run starts if
-   any assigned model's listed knowledge cutoff falls on or after the window start.
-2. **Write the manifest** (``manifest.json``) with the plan, before anything runs.
-3. **Dry run** stops here: no model call, the plan and its dollar estimate are returned.
-4. **Scoring pass.** For every scoring point (an event at 7, 3 and 1 days
-   before close), every system forecasts every listed market of the event as
-   of that time: the market's price, the one-call baselines, and a full pipeline
-   episode from a schedule trigger. One simulated clock and one state store.
-   When the pipeline runs, the outcome resolver runs before each point's
-   forecasts, as before each trading episode: it writes back every result the
-   exchange shows as settled at the point's as-of time, so the paper account
-   and the stops read it, and the critic is given earlier forecasts resolved
-   before that time, counted in whole seconds, as calibration examples. At the
-   end of the run the resolver settles the rest. The market and the one-call
-   baselines read no outcome.
-5. **Trading pass** (pipeline only). Every corpus document in the window, in
-   time order, triggers an episode on one continuous clock and a second store,
-   so holdings, the ledger and the bankroll carry forward. An episode starts no
-   earlier than the latest outcome of an earlier order, which can be later than
-   its trigger. Before each episode the outcome resolver settles what had
-   settled by then; at the end, once the last order's outcome has passed too,
-   it settles the rest.
-6. **Outputs** under ``run_dir``: ``manifest.json``, ``forecasts.csv``,
-   ``trades.csv``, ``episodes.jsonl`` (one ``EpisodeRecord`` per line, traces
-   left out, in the order the run made them: the scoring pass, then the
-   trading pass), ``traces/`` (a few full episodes saved as replayable
-   examples), and ``metrics.json``.
-
-Leakage: the as-of rule lives inside the ports; every retrieval passes a
-canary guard and every finished episode is scanned for the canary, and a hit
-aborts the run (``LeakageDetected``). Cost: the gateway's run meter enforces
-``budget.max_usd_per_run``; when it trips (``RunBudgetExhausted``) the run stops
-cleanly, is marked partial, and still writes everything it ran. Models: the
-real gateway when the API key is set, a ``Models`` passed in (tests), or none;
-without one, the systems that need a model are recorded as not run and only
-the market runs. Nothing scripted or invented ever stands in for a model.
-"""
+"""Backtest runner: scores systems at fixed horizons and simulates news-triggered trading."""
 
 from __future__ import annotations
 
@@ -177,11 +137,7 @@ def _ordered_systems(systems: Sequence[str] | None, config: Config) -> list[str]
 def _choose_models(
     models: Models | None, config: Config, *, dry_run: bool
 ) -> tuple[Models | None, str]:
-    """The supplied models, the live gateway when the key is set, or none.
-
-    Before the live gateway is built, LangSmith and LangChain tracing are
-    switched off for the process, whatever the environment inherited.
-    """
+    """The supplied models, the live gateway when the key is set, or none."""
     if models is not None:
         return models, "supplied"
     if not os.environ.get(config.models.api_key_env):
@@ -191,7 +147,6 @@ def _choose_models(
     from pmfa.models.gateway import Gateway
     from pmfa.world.live import disable_tracing
 
-    # Prompts must not leave the machine through an inherited tracing switch.
     disable_tracing()
     return Gateway(config, cache_dir=config.paths.cache_dir() / "models"), "gateway"
 
@@ -242,14 +197,7 @@ def _final_statuses(
     triggers: int,
     stopped: str,
 ) -> dict[str, str]:
-    """What each running system got through, from the run's progress.
-
-    ``run`` when it finished everything planned for it; ``partial: k of n
-    points[, j of m triggers] (why)`` when the dollar cap stopped it part way;
-    ``not run: ...`` when the cap stopped the run before it scored anything.
-    ``points`` and ``triggers`` are the planned counts (``triggers`` only
-    applies to the pipeline, and is 0 when the trading pass was not planned).
-    """
+    """What each running system got through, from the run's progress."""
     out = dict(statuses)
     if not stopped:
         return out
@@ -262,8 +210,6 @@ def _final_statuses(
             planned += triggers
             finished += len(progress.triggers_done)
             counts += f", {len(progress.triggers_done)} of {triggers} triggers"
-            # The trigger the cap was reached at is counted as done (its episode ran and
-            # ended error), so a count of all triggers does not mean the pass was whole.
             capped_in_trading = bool(progress.triggers_done)
         if finished >= planned and not capped_in_trading:
             out[system] = "run"
@@ -318,32 +264,22 @@ class _Run:
         self.recordings: dict[str, tuple[Any, Trigger, str]] = {}
         """Episode id -> (recording, trigger, description) for every pipeline episode."""
         self.ran: list[str] = []
-        """The id of every pipeline episode in the order it ran, scoring pass first.
-
-        It includes an episode the run's dollar cap stopped, which the store
-        holds but ``exits`` does not. The stored records cannot give this order:
-        two late trading episodes can share their start and as-of times, and an
-        id is a hash.
-        """
+        """The id of every pipeline episode in the order it ran, scoring pass first."""
         self.exits: dict[str, EpisodeRecord] = {}
-        """Episode id -> the episode as it stood at its exit, before the resolver added to it.
-
-        A saved trace expects this record: a replay runs the episode to its exit
-        and cannot reproduce the resolution observation appended afterwards.
-        """
+        """Episode id -> the episode as it stood at its exit, before the resolver added to it."""
         self.audits: list[EpisodeAudit] = []
         self.progress = Progress()
         self.stopped = ""
         self.skipped_markets: list[str] = []
         """Markets with no price at a scoring point: no system gets a row for them there."""
         self.worlds: list[World] = []
-        """The worlds the passes built, so their canary guards can be read at the end."""
+        """The worlds the passes built."""
         self.episodes_checked = 0
         """Finished pipeline episodes scanned for the canary."""
         self.unresolved_rows: list[str] = []
         """Priced markets left out because the snapshot holds no final result for them."""
         self.quotes: list[dict[str, Any]] = []
-        """Price source, quote age and last-trade age of every market price scored (``_quote_info``)."""
+        """Price source, quote age and last-trade age of every market price scored."""
 
     def canary_check(self, episode: EpisodeRecord) -> None:
         self.episodes_checked += 1
@@ -354,7 +290,7 @@ class _Run:
         )
 
     def run_episode(self, world: World, trigger: Trigger, description: str) -> EpisodeRecord:
-        """One pipeline episode on a recording of ``world``; the recording is kept for the traces."""
+        """One pipeline episode on a recording of ``world``, keeping the recording."""
         from pmfa.episode import EpisodeController
         from pmfa.world.recording import Recording
 
@@ -401,18 +337,7 @@ def _scoring_pass(
     models: Models | None,
     run_id: str,
 ) -> World | None:
-    """Every running system at every scoring point. Returns the scoring world (for the final resolve).
-
-    The pass exists to score forecasts. When the pipeline runs, the outcome
-    resolver runs at each point's as-of time before any system forecasts there,
-    the same call the trading pass makes before each episode. The critic's
-    calibration examples come from the ledger index, which compares whole
-    seconds, so a result settled in the last second before a point, or at it,
-    reaches the paper account at that point and the critic only at a point
-    with a later as-of time. A halt stops orders only: every point is still
-    forecast and scored. The pass's orders are not reported as trades; the
-    trading pass is the trading simulation.
-    """
+    """Every running system at every scoring point."""
     from pmfa.state.store import SqliteStore
 
     data, config = run.data, run.config
@@ -436,16 +361,12 @@ def _scoring_pass(
         knowledge=knowledge if knowledge is not None else data.guard(_NoKnowledge()),
     )
     run.worlds.append(world)
-    # The daily loss stop and the drawdown halt measure from the equity points, so the first
-    # one is the bankroll at the window's start, written before any order (as in the trading pass).
     world.executor.mark(schedule.window_start)  # type: ignore[attr-defined]
     pending = [(p, s) for p in points for s in running]
     done = 0
     for point in points:
         clock.set(point.as_of)
         if PIPELINE in running:
-            # Write back what has settled by now before any system forecasts here,
-            # as the trading pass does before each episode.
             run.audits.extend(resolve_outcomes(world, now=clock.now()).audits)
         event = world.exchange.get_event(point.event_ticker)
         prices = market_prices(event)
@@ -483,13 +404,7 @@ def _scoring_pass(
 
 
 def _quote_info(data: BacktestData, market: Any, as_of: datetime) -> dict[str, Any]:
-    """Where a market's price came from, the age of the quote, and the age of the last trade.
-
-    The quote's age is the time since the latest candle at or before the as-of
-    time, that is since the quote or a trade last changed (candles exist only
-    for minutes with a change); a standing quote that has not moved is still
-    the quote. The last trade's age is reported apart, for the prices that use it.
-    """
+    """Where a market's price came from, the age of the quote, and the age of the last trade."""
     source = price_source(market)
 
     def age(traded: bool) -> float | None:
@@ -566,16 +481,7 @@ def _forecast(
 
 
 def _trading_pass(run: _Run, schedule: Schedule, models: Models, run_id: str) -> World | None:
-    """The news-triggered trading simulation on one continuous clock and store.
-
-    Episodes run one at a time. Each starts at the latest of its trigger's
-    time, the clock's time, and the latest order outcome in the store (the end
-    of the candle that priced an earlier order), so it never starts before an
-    earlier order's outcome existed. An episode that starts later than its
-    trigger runs with that later time as its as-of time; ``_late_starts``
-    counts them. The clock is not moved after an episode: the forecast rows
-    below read the market prices at the episode's own as-of time.
-    """
+    """The news-triggered trading simulation on one continuous clock and store."""
     from pmfa.state.store import SqliteStore
 
     data, config = run.data, run.config
@@ -595,7 +501,6 @@ def _trading_pass(run: _Run, schedule: Schedule, models: Models, run_id: str) ->
         start = max([trigger.at, clock.now(), *outcomes])
         clock.set(start)
         run.audits.extend(resolve_outcomes(world, now=clock.now()).audits)
-        # The trigger's time is the episode's as-of time, so a late start carries its own time.
         started = trigger if start == trigger.at else trigger.model_copy(update={"at": start})
         try:
             episode = run.run_episode(
@@ -606,7 +511,6 @@ def _trading_pass(run: _Run, schedule: Schedule, models: Models, run_id: str) ->
             )
         except RunBudgetExhausted as exc:
             run.stopped = f"the run's dollar cap was reached at {trigger.trigger_id}: {exc}"
-            # Its episode ran and is recorded (exit error); the triggers after it did not run.
             run.progress.triggers_done.append(trigger.trigger_id)
             run.progress.triggers_not_run.extend(t.trigger_id for t in triggers[i + 1 :])
             return world
@@ -634,11 +538,7 @@ def _trading_pass(run: _Run, schedule: Schedule, models: Models, run_id: str) ->
 
 
 def _late_starts(schedule: Schedule, world: World) -> dict[str, Any]:
-    """How many trading episodes started later than their trigger, of how many, and the longest wait.
-
-    An episode starts late when an earlier order's outcome was priced after its
-    trigger's time (see ``_trading_pass``).
-    """
+    """How many trading episodes started after their trigger, of how many, and the longest wait."""
     at = {t.trigger_id: t.at for t in schedule.triggers}
     waits = [
         (e.as_of - at[e.trigger.trigger_id]).total_seconds()
@@ -655,7 +555,7 @@ def _category(config: Config, series_ticker: str) -> str:
 
 
 class _NoModels:
-    """Stands in where no system needs a model (a market-only run). Any call is a bug, so it raises."""
+    """Stands in where no system needs a model (a market-only run)."""
 
     def call(self, *args: Any, **kwargs: Any) -> ModelResult:
         raise RuntimeError(
@@ -687,12 +587,7 @@ def _episodes(world: World | None) -> list[EpisodeRecord]:
 
 
 def _in_run_order(world: World | None, ran: Sequence[str]) -> list[EpisodeRecord]:
-    """One pass's stored episodes in the order the run made them (``_Run.ran``).
-
-    The stored records are the ones to write, since the resolver has added to
-    them; only the run knows their order. An episode the run did not record as
-    run goes last, by as-of time; none is expected.
-    """
+    """One pass's stored episodes in the order the run made them (``_Run.ran``)."""
     rank = {episode_id: i for i, episode_id in enumerate(ran)}
     return sorted(_episodes(world), key=lambda e: (rank.get(e.episode_id, len(rank)), e.as_of))
 
@@ -827,7 +722,7 @@ def _write_trades(path: Path, trades: list[tuple[TradeRow, dict[str, str]]]) -> 
 
 
 def _choose_examples(episodes: list[EpisodeRecord], n: int) -> list[EpisodeRecord]:
-    """Up to ``n`` episodes, deterministically: an executed trade, a no-trade exit, a review-tier case, then the rest."""
+    """Up to ``n`` episodes: an executed trade, a no-trade exit, a review case, then the rest."""
     ordered = sorted(episodes, key=lambda e: (e.as_of, e.episode_id))
     chosen: list[EpisodeRecord] = []
 
@@ -850,7 +745,7 @@ def _choose_examples(episodes: list[EpisodeRecord], n: int) -> list[EpisodeRecor
 
 
 def replay_check(directory: Path) -> str:
-    """Replay a saved trace offline and say how it went: ``replays and matches``, or what differed."""
+    """Replay a saved trace offline: ``replays and matches``, or what differed."""
     try:
         from pmfa.examples import check, replay
 
@@ -887,8 +782,6 @@ def _save_traces(
                     break
         exit_name = episode.exit.value if episode.exit else episode.status.value
         name = f"{i:02d}-{exit_name}-{episode.episode_id}"
-        # The episode id does not depend on the run mode and the recorded world
-        # carries the backtest's mode, so the cassette replays under its own key.
         save_example(
             folder / name,
             recording.file(trigger, description=description),
@@ -916,22 +809,14 @@ def run_backtest(
     save_examples: int = 3,
     clock: Clock | None = None,
 ) -> RunManifest:
-    """Run (or, with ``dry_run``, plan) a backtest into ``run_dir`` and return its manifest.
-
-    ``systems`` defaults to ``config.evaluation.systems``. ``models`` replaces
-    the live gateway (tests pass ``ScriptedModels``); without it the gateway is
-    used when the API key is set, and otherwise only the market runs.
-    ``clock`` stamps the manifest (the system clock by default); the
-    simulation runs on its own simulated clocks.
-    """
+    """Run (or, with ``dry_run``, plan) a backtest into ``run_dir`` and return its manifest."""
     stamp = clock or SystemClock()
     config = backtest_config(config)
     chosen = _ordered_systems(systems, config)
     cutoffs = assert_window_after_cutoffs(config, config.evaluation.window_start)
-    del cutoffs  # recorded per slot in the manifest
+    del cutoffs
     run_dir = Path(run_dir)
 
-    # The directory is created only once the data opened: a refused run leaves nothing behind.
     data = BacktestData(config)
     events = data.events()
     schedule = build_schedule(events, data.corpus, config, window_end=data.window_end, limit=limit)
@@ -1030,8 +915,7 @@ def run_backtest(
                 trading_world = _trading_pass(run, schedule, tap, run_dir.name)
         for world in (scoring_world, trading_world):
             if world is not None and PIPELINE in running:
-                # Settle the rest once every order's outcome has passed, so the
-                # account the last settlements are marked from holds them all.
+                # Settle the rest once every order's outcome has passed.
                 store = world.store
                 outcomes = [o.outcome_at for o in store.list_orders() if o.outcome_at is not None]
                 world.clock.set(max([world.clock.now(), data.window_end, *outcomes]))  # type: ignore[attr-defined]
@@ -1043,7 +927,6 @@ def run_backtest(
                 "finished_at": stamp.now(),
                 "progress": run.progress.model_copy(update={"stopped_reason": str(exc)}),
                 "leakage_checks": _leakage_checks(run, index_built=index_built),
-                # What was paid before the abort is still spent.
                 "usage": _run_usage(tap, chosen_models),
                 "notes": [*manifest.notes, f"aborted: {exc}"],
             }
@@ -1053,7 +936,6 @@ def run_backtest(
         raise
 
     # -- outputs
-    # Run order, which the self-halt of each pass depends on; the other uses of the list do not.
     episodes = _in_run_order(scoring_world, run.ran) + _in_run_order(trading_world, run.ran)
     trades, pricing = _trades(data, trading_world, _episodes(trading_world))
     _write_forecasts(run_dir / FORECASTS_FILE, run.rows)

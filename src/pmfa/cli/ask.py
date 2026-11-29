@@ -1,12 +1,4 @@
-"""``pmfa ask SERIES``: one shadow episode now, on one market, and your decision on its proposal.
-
-The steps and what each prints are in ``pmfa.live.ask``. This module parses the
-options, says what the run will and will not do, prompts for the decision on the
-terminal (or applies ``--decide``), and exits with the run's code: 0 when the
-episode ended in a named exit other than ``error``, 1 when it could not run or
-ended in ``error``, 2 for a configuration problem or a prompt with no terminal.
-Imports happen inside the command.
-"""
+"""``pmfa ask SERIES``: one shadow episode now, on one market, and your decision on its proposal."""
 
 from __future__ import annotations
 
@@ -49,11 +41,7 @@ def interactive() -> bool:
 
 
 def _prompt(card: ReviewCard) -> Choice:
-    """Ask on the terminal until the answer is approve, reject, or resize to 1 .. contracts - 1.
-
-    Ctrl-C or Ctrl-D at the prompt rejects: the proposal is decided in the run, since
-    ``pmfa review`` could not approve it later (see ``pmfa.live.ask.Decide``).
-    """
+    """Ask on the terminal until the answer is approve, reject, or resize to 1 .. contracts - 1."""
     from pmfa.records.decision import ReviewDecision
 
     most = card.contracts - 1

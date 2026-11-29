@@ -1,12 +1,4 @@
-"""The saved trace of the second of two episodes that share one instant in the scoring pass.
-
-The setup is that of ``test_scoring_same_instant``: nine unfilled orders from an
-earlier day, then two scheduled episodes for the Fed event at the same clock
-time. The first buys the hold market, priced from the one-minute candle that
-ends two minutes later. The second episode runs on a recording, as the backtest
-runs every pipeline episode. Its trace must carry no price or outcome from after
-its as-of time, and must still replay to the same decision.
-"""
+"""The saved trace of the second of two episodes that share one instant in the scoring pass."""
 
 from __future__ import annotations
 
@@ -29,12 +21,7 @@ from tests.evaluation.backtest.test_scoring_same_instant import _trigger, _unfil
 def _second_trace(
     data_config: Config, tmp_path: Path, *, rejection: tuple[str, str] | None = None
 ) -> tuple[RecordedWorldFile, str, list[str]]:
-    """Run both episodes, the second on a recording; save its trace and replay-check it.
-
-    ``rejection`` is a critic rejection (claim, reason) stored for the Fed event by an
-    earlier episode. Returns the second episode's file, the replay verdict, and the ids of
-    the first episode's orders.
-    """
+    """Run both episodes, the second on a recording; save its trace and replay-check it."""
     from pmfa.episode import EpisodeController
 
     data = BacktestData(data_config)

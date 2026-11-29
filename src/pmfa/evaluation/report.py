@@ -1,15 +1,4 @@
-"""The report builder: ``report.md`` and ``figures/`` from a run directory alone, and publishing.
-
-``build_report(run_dir)`` reads ``manifest.json`` and ``metrics.json`` (both
-written by the runner) and writes a Markdown report with three figures. Every
-number in it comes from those files; a system that did not run says "not run"
-with the reason, and an interval the bootstrap could not define says "not
-defined". Nothing is estimated or filled in here.
-
-``publish_run(run_dir, name)`` copies the committed artifact set of a reported
-run to ``evaluation/runs/NAME/``: the manifest, the per-forecast table, the
-metrics, the report with its figures, and the saved traces.
-"""
+"""Report builder: ``report.md`` and ``figures/`` from a run directory, and publishing."""
 
 from __future__ import annotations
 
@@ -38,9 +27,9 @@ COMMITTED = ("manifest.json", "forecasts.csv", "metrics.json", REPORT_FILE)
 """Files of a published run; ``figures/`` and ``traces/`` are copied whole beside them."""
 ROWS = "forecasts.csv"
 SCORES_ONLY_MIN_BIN = 5
-"""A bin of the market's reliability table smaller than this would show single prices."""
+"""Bins of the market's reliability table with fewer forecasts have their mean withheld."""
 SCORES_ONLY_MIN_MISSING = 10
-"""Fewer forecasts than this, answered by one system and not by another, can be one small event's."""
+"""Fewer forecasts than this, answered by one system and not another, block scores only."""
 SCORES_ONLY_NOTE = (
     "Published as scores only. Left out: the per-forecast table, the saved traces, the trades, "
     "every dollar result of a trading simulation that made a fill, the equity curve, each "
@@ -56,7 +45,7 @@ SCORES_ONLY_NOTE = (
     "that nothing about a price can be inferred from them."
 )
 DOLLAR_STOPS = ("daily loss stop", "drawdown")
-"""Self-halt conditions whose reason states dollars of the simulation (``halt.stop_reasons``)."""
+"""Self-halt conditions whose reason states dollars of the simulation."""
 STOP_NAMES = (*DOLLAR_STOPS, "fill failures", "source changed", "source withdrawn", "calibration")
 """Every self-halt condition's name; each reason starts with its name and a colon."""
 DOLLAR_REASON = re.compile(
@@ -68,7 +57,7 @@ PUBLISH_ROOT = Path("evaluation") / "runs"
 NO_METRICS = ("dry_run", "aborted", "running")
 """Run statuses that wrote no ``metrics.json`` and no ``forecasts.csv``."""
 
-# Reference categorical hues, in a fixed order per system (never cycled), and text inks.
+# Plot colors per system, and text and grid inks.
 SYSTEM_COLORS = {
     "market": "#257de0",
     "prompt_only": "#f47230",
@@ -259,7 +248,7 @@ def _figures(folder: Path, manifest: Any, metrics: dict[str, Any]) -> None:
             pts = [
                 (b["mean_forecast"], b["observed_frequency"], b["count"])
                 for b in table["bins"]
-                if b["count"] and b["mean_forecast"] is not None  # withheld in small bins
+                if b["count"] and b["mean_forecast"] is not None
             ]
             if not pts:
                 continue
@@ -333,7 +322,7 @@ def _status_of(manifest: Any, system: str) -> str:
 
 
 def _read_metrics(run_dir: Path) -> dict[str, Any]:
-    """The run's metrics, or empty blocks for a run that wrote none (aborted, dry run, unfinished)."""
+    """The run's metrics, or empty blocks for a run that wrote none."""
     path = run_dir / "metrics.json"
     if path.exists():
         return json.loads(path.read_text(encoding="utf-8"))
@@ -341,7 +330,7 @@ def _read_metrics(run_dir: Path) -> dict[str, Any]:
 
 
 def build_report(run_dir: str | Path) -> Path:
-    """Write ``report.md`` and ``figures/`` for the run in ``run_dir``. Returns the report's path."""
+    """Write ``report.md`` and ``figures/`` for the run in ``run_dir``."""
     run_dir = Path(run_dir)
     manifest = read_manifest(run_dir)
     metrics = _read_metrics(run_dir)
@@ -352,11 +341,7 @@ def build_report(run_dir: str | Path) -> Path:
 
 
 def _report_text(manifest: Any, metrics: dict[str, Any]) -> str:
-    """The report's Markdown, from the manifest and the metrics alone.
-
-    A manifest that carries ``SCORES_ONLY_NOTE`` (a scores-only publication) gets a
-    report that says which files were left out and does not point at them.
-    """
+    """The report's Markdown, from the manifest and the metrics alone."""
     scores_only = SCORES_ONLY_NOTE in manifest.notes
     no_metrics = manifest.status in NO_METRICS
     cfg = manifest.config
@@ -463,7 +448,6 @@ def _report_text(manifest: Any, metrics: dict[str, Any]) -> str:
         + ".\n"
         f"- Dollar cap for the run: ${cfg['budget']['max_usd_per_run']}. "
         + (
-            # A run that never finished wrote its manifest before any call: its spend is unknown.
             "What this run spent on model calls was not recorded: it did not finish.\n"
             if manifest.status == "running"
             else usage_sentence(manifest.usage) + "\n"
@@ -673,7 +657,6 @@ def _report_text(manifest: Any, metrics: dict[str, Any]) -> str:
         if not table:
             w(f"{SYSTEM_LABELS[s]}: not run.\n")
             continue
-        # A scores-only publication withholds an error that would give back a withheld mean.
         ece = (
             WITHHELD
             if table["ece"] is None and any(b["count"] for b in table["bins"])
@@ -981,7 +964,7 @@ def _report_text(manifest: Any, metrics: dict[str, Any]) -> str:
     # -- limitations
     w("## Limitations\n")
     scored = metrics.get("scored_events")
-    if scored is None:  # a run with no metrics.json: aborted, a dry run, or unfinished
+    if scored is None:
         n_events = f"{snap.get('counts', {}).get('events', 'a handful of')} settled events"
         held = f"The snapshot holds only {n_events}"
     else:
@@ -1084,14 +1067,7 @@ def _span(delta: timedelta) -> str:
 
 
 def _release_verdict(line: str, dropped: dict[str, str]) -> str:
-    """What the dropped events say about one release without an event, in one sentence.
-
-    Only a dropped event of the release's series that closes within
-    ``RELEASE_MATCH`` of the release is named as possibly its event: the same
-    rule the schedule uses to match an event to a release, so the two cannot
-    disagree. One without a close time on record can be neither matched nor
-    ruled out. Otherwise the exchange listed no event for it.
-    """
+    """What the dropped events say about one release without an event, in one sentence."""
     found = RELEASE_LINE.search(line)
     if found is None:
         return ""
@@ -1204,13 +1180,7 @@ def _percent(share: Any) -> str:
 
 
 def _error_concentration(w: Any, manifest: Any, metrics: dict[str, Any], shown: list[str]) -> None:
-    """The "Where the error comes from" section, from each system's ``error_concentration`` block.
-
-    A Brier score is a mean, so a handful of confident misses can decide it.
-    This says how much of each system's summed squared error comes from rows
-    priced near 0 or 1 and from its largest event and markets, so no reading
-    of the scores has to guess. Left out for a run whose metrics predate it.
-    """
+    """The "Where the error comes from" section, from each ``error_concentration`` block."""
     blocks = {
         s: metrics["systems"][s]["error_concentration"]
         for s in shown
@@ -1255,7 +1225,7 @@ def _error_concentration(w: Any, manifest: Any, metrics: dict[str, Any], shown: 
         )
         w("")
         top = block.get("top_event")
-        if top is None:  # left out of a scores-only publication
+        if top is None:
             continue
         w(
             f"The event with the largest share is {top['name']}: {_percent(top['share'])} of "
@@ -1280,7 +1250,7 @@ SCORING_PASS_NOTE = (
     "about trading, and its orders are not in the trading results. The trading pass is the "
     "trading simulation."
 )
-"""Printed above the first per-pass table, so the scoring pass's rows are not read as trading."""
+"""The note printed before the first per-pass table."""
 
 
 def _self_halt_sentence(name: str, halt: dict[str, Any]) -> str:
@@ -1351,11 +1321,7 @@ def _canary_sentence(manifest: Any) -> str:
 
 
 def usage_sentence(usage: Any) -> str:
-    """What a run's new model calls cost, with worst-case charges for failed calls told apart.
-
-    A call that failed in the API client before reporting its usage is charged its
-    worst case against the cap; that is not known spending, so it is named as such.
-    """
+    """What a run's new model calls cost, with worst-case charges for failed calls told apart."""
     answers = f"{usage.live_answers} new answers, {usage.cache_answers} from the cache"
     if not usage.failed_calls:
         return f"Spent on new model calls: ${float(usage.cost_usd):.4f} ({answers})."
@@ -1401,26 +1367,7 @@ def dirty_notice(manifest: Any) -> str:
 
 
 def _scores_only_metrics(metrics: dict[str, Any]) -> dict[str, Any]:
-    """``metrics`` without the parts that hold exchange prices or let one be worked out.
-
-    Cash and equity at each fill and settlement give the fill price, and so does a
-    market's or an event's P&L; one market's squared error against its public
-    outcome gives the market's prices. The dollar totals do too, even over many
-    fills: a routing tier or an event can hold a single fill, and whole contracts,
-    cent prices and the fee schedule leave one answer for a profit and its fees. So
-    when the simulation made any fill, every dollar result is set to null (counts
-    stay), and ``pnl.withheld`` says whether it ended in a gain or a loss. A
-    self-halt reason of the daily loss stop or the drawdown states the day's
-    starting or peak equity, so it is cut to its name. The market's forecasts are
-    exchange prices, so a bin of its reliability table with fewer than
-    ``SCORES_ONLY_MIN_BIN`` forecasts would show single prices: its mean is withheld,
-    and when exactly one bin is, so is the market's calibration error, a
-    count-weighted sum over the bins that would give that mean back. The other
-    systems' bins hold their own forecasts and stay. Every system's table that
-    scores abstentions as the market price is left out with its calibration error:
-    set beside the answered table it gives the market's price on the abstained
-    rows. Its row count stays.
-    """
+    """``metrics`` without the parts that hold exchange prices or let one be worked out."""
     out = json.loads(json.dumps(metrics))
     pnl = out.get("pnl", {})
     pnl.pop("equity_curve", None)
@@ -1470,21 +1417,7 @@ def _without_dollars(reason: str) -> str:
 
 
 def scores_only_refusal(rows: Iterable[ForecastRow]) -> str:
-    """Why a run with these forecasts cannot be published as scores only, or ``""``.
-
-    Each system's scores are published over the forecasts it answered, with the
-    market's score on those same forecasts beside them. Where one system answered
-    forecasts that another did not (it abstained, a call failed, or a point was not
-    run), the difference between those market scores is the market's summed squared
-    error on exactly those forecasts. Over the twenty-odd markets of an inflation
-    event that is one more aggregate. Over a few forecasts it is not: a rate
-    decision has five markets whose prices nearly determine one another, so their
-    sum gives the prices back. So in each block (each horizon, and the
-    news-triggered forecasts) the forecasts one system answered and another did
-    not, and the forecasts the run holds that a system did not answer, must number
-    zero or at least ``SCORES_ONLY_MIN_MISSING``. A system that answered nothing in
-    a block has no scores there and is not counted.
-    """
+    """Why a run with these forecasts cannot be published as scores only, or ``""``."""
     held: dict[str, set[tuple[Any, ...]]] = {}
     answered: dict[str, dict[str, set[tuple[Any, ...]]]] = {}
     for r in rows:
@@ -1521,28 +1454,7 @@ def publish_run(
     allow_supplied: bool = False,
     scores_only: bool = False,
 ) -> Path:
-    """Copy the committed artifact set of ``run_dir`` to ``root/name`` and return it.
-
-    The set is the manifest, the per-forecast table, the metrics, the report with
-    its figures, and the saved traces. The report is built first if missing.
-    The target directory is replaced, so it holds exactly this set, and the
-    published manifest's ``outputs`` lists exactly what was copied. A run made
-    from a tree with uncommitted changes is published with that said in its
-    manifest notes and in a logged warning (and in the report).
-
-    ``scores_only`` leaves out the per-forecast table and the traces, which hold
-    exchange prices, and publishes the metrics without the parts from which a
-    price can be worked out (``_scores_only_metrics``), with the report and its
-    figures drawn again from them. The published manifest's notes say so. A run
-    in which one system answered a few forecasts that another did not is refused
-    as scores only (``scores_only_refusal``), before anything is written.
-
-    A run whose models were supplied by the caller (scripted answers in a test,
-    or a rehearsal) is not a result, so publishing it is refused with a
-    ``ValueError`` before anything is written, unless ``allow_supplied`` is set.
-    The command line never sets it. So is a run that is not complete or partial
-    (a dry run, an aborted or unfinished one), or one missing a file of the set.
-    """
+    """Copy the committed artifact set of ``run_dir`` to ``root/name`` and return it."""
     import logging
 
     from pmfa.evaluation.backtest import read_forecasts
@@ -1607,7 +1519,6 @@ def publish_run(
     published = manifest.model_copy(update={"outputs": outputs, "notes": notes})
     write_manifest(published, target)
     if scores_only:
-        # The copied report points at the files left out; write it again from the published manifest.
         (target / REPORT_FILE).write_text(
             _report_text(published, _read_metrics(target)), encoding="utf-8"
         )

@@ -14,7 +14,7 @@ class Document(Record):
     source: str
     """Publisher key, e.g. ``federalreserve.gov`` or ``bls.gov``."""
     kind: str
-    """``fomc_statement``, ``fomc_minutes``, ``speech``, ``cpi_release``, ``employment_situation``, ``news``, ..."""
+    """Document type, e.g. ``fomc_statement``, ``speech``, ``cpi_release`` or ``news``."""
     url: str
     title: str
     published_at: UtcTime
@@ -77,7 +77,7 @@ class TriggerKind(StrEnum):
 
 
 class Trigger(Record):
-    """What starts an episode. ``at`` becomes the episode's as-of time."""
+    """What starts an episode."""
 
     trigger_id: str
     kind: TriggerKind

@@ -1,17 +1,4 @@
-"""A small Bitcoin world for the ``pmfa ask`` tests, built from one constructed fixture.
-
-``fixtures/constructed_ask.json`` was made by hand from the API shapes (its
-``_source`` says so): two open KXBTCD events in Kalshi's wire format (the 1am EST
-hour, five strikes, and the 5pm EST event, two strikes), a Coinbase ticker with
-the closes of 65 one-minute and 26 hourly candles, and one RSS feed with an item
-before the as-of time and one after it. The world puts them behind the ports the
-way shadow mode does: a recorded exchange, live evidence over a fake fetcher and
-a corpus under ``tmp_path``, an in-memory index, a file-backed store, the paper
-executor, and scripted models. Nothing touches the network.
-
-The scripted forecast puts about two thirds on YES for the $59,800 strike, priced
-0.47 / 0.49, so a small YES position has an edge after fees and shrinkage.
-"""
+"""A small Bitcoin world for the ``pmfa ask`` tests, built from one constructed fixture."""
 
 from __future__ import annotations
 
@@ -111,7 +98,7 @@ def world_file(*, settled: Side | None = None) -> RecordedWorldFile:
 
 
 class FakeFetcher:
-    """A Fetcher over a dict of url -> text; a missing url answers 404. Records every call."""
+    """A Fetcher over a dict of url -> text; a missing url answers 404."""
 
     def __init__(self, pages: dict[str, str]) -> None:
         self.pages = pages
@@ -125,8 +112,7 @@ class FakeFetcher:
 
 
 def candle_rows(closes: list[str], seconds: int, end: datetime) -> list[list[Any]]:
-    """Coinbase rows ``[time, low, high, open, close, volume]``, newest first, the last one
-    starting at ``end`` minus one period; each low and high $5 either side of the close."""
+    """Coinbase rows ``[time, low, high, open, close, volume]`` ending at ``end``, newest first."""
     rows = []
     start = end - timedelta(seconds=seconds * len(closes))
     for i, close in enumerate(closes):
@@ -142,8 +128,7 @@ FUTURE_CLOSE = "99999.00"
 
 
 def coinbase_pages(at: datetime = AS_OF) -> dict[str, str]:
-    """The constructed Coinbase answers as of ``at``, each candle list headed by one row that
-    starts after ``at`` (closing at ``FUTURE_CLOSE``), which the snapshot must leave out."""
+    """The Coinbase answers as of ``at``, each candle list headed by one row from after ``at``."""
     minute_end = at.replace(second=0, microsecond=0) + timedelta(minutes=1)
     hour_end = at.replace(minute=0, second=0, microsecond=0) + timedelta(hours=1)
     base = f"{COINBASE}/products/BTC-USD"

@@ -1,37 +1,4 @@
-"""The ``Exchange`` port over a snapshot, read as of a clock. It never shows the future.
-
-The snapshot holds each market's *final* record. Everything that changes over
-time is recomputed here from the clock's time ``now``:
-
-- **Listing.** A market is listed once its open time has passed. Event views
-  (``get_event``, ``list_events``) leave out markets not yet open, so a ladder
-  strike added later does not appear early; an event with no market open yet
-  is not found. ``get_market`` by ticker still answers, with ``unopened``.
-- **Status.** Unopened before the open time, open until the close time, closed
-  until the settlement time, settled after. ``result`` and ``settled_at`` are
-  ``None`` until ``now`` reaches the settlement time.
-- **Quotes.** From the latest candle that ended at or before ``now``: the more
-  recent of the latest one-minute and the latest hourly candle, the one-minute
-  candle winning a tie. (Candles exist only for periods in which something
-  changed, so inside the one-minute range the latest one-minute candle *is*
-  the current state; before it, the hourly candle is.) YES bid and ask are
-  that candle's closes; the last price is the close of the latest candle with
-  a trade.
-- **Volume.** Cumulative volume is the sum of hourly volumes up to the last
-  hourly candle at or before ``now`` plus one-minute volumes after it; the
-  24-hour volume is the same over the last day. Volume before the first stored
-  candle (more than 30 days before the window start) is not counted.
-- **Order book.** One level per side, synthesised from that latest candle:
-  a YES bid at its YES bid close and a NO bid at 1 minus its YES ask close,
-  each sized at ``execution.backtest_volume_share`` times the contracts traded
-  in the trailing ``execution.backtest_liquidity_window_minutes``, floored to
-  whole contracts. A side with no quote (bid 0, ask 1) or no size is empty.
-- **Liquidity.** The candle-volume proxy the spec allows: dollars traded on
-  ``side``'s price scale (volume times the candle's trade close) in that
-  trailing window.
-
-Candles are served at the stored intervals only (1 and 60 minutes).
-"""
+"""The ``Exchange`` port over a snapshot, read as of a clock."""
 
 from __future__ import annotations
 
@@ -129,14 +96,14 @@ class SnapshotExchange:
         """Candles ending in ``(start, end]``, ``end`` clamped to the clock's time."""
         if interval_minutes not in INTERVALS:
             raise ValueError(f"the snapshot holds candle intervals {INTERVALS}")
-        self.store.get_market(ticker)  # NotFound for an unknown ticker
+        self.store.get_market(ticker)
         end = min(end, self.clock.now())
         if end <= start:
             return []
         return self.store.candles(ticker, interval_minutes, after=start, until=end)
 
     def liquidity_dollars(self, ticker: str, side: Side) -> Decimal:
-        """Dollars traded on ``side``'s scale in the trailing liquidity window (a candle-volume proxy)."""
+        """Dollars traded on ``side``'s scale in the trailing liquidity window."""
         now = self.clock.now()
         self.store.get_market(ticker)
         total = ZERO
@@ -195,7 +162,7 @@ class SnapshotExchange:
         return minute
 
     def _volume_between(self, ticker: str, after: datetime | None, until: datetime) -> Decimal:
-        """Contracts traded in ``(after, until]``: hourly candles, then one-minute ones after them."""
+        """Contracts traded in ``(after, until]``: hourly candles, then one-minute ones."""
         floor = after if after is not None else _EPOCH
         last_hour = self.store.latest_candle(ticker, 60, until=until)
         if last_hour is None or last_hour.end_ts <= floor:

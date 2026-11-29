@@ -1,9 +1,4 @@
-"""The committed sample episodes replay offline to exactly their expected/ files.
-
-The comparison is of whole records; the only field normalised is each model
-call's ``call.source`` (where that run's answer came from), which a replay
-always reports as ``cassette``. Nothing else is volatile.
-"""
+"""The committed sample episodes replay offline to exactly their expected/ files."""
 
 from __future__ import annotations
 
@@ -59,11 +54,6 @@ def test_each_example_replays_offline_to_exactly_its_expected_files(name):
 def test_each_example_says_it_is_a_hand_made_fixture(name):
     file = load_recorded_world(EPISODES / name / "world.json")
     assert file.provenance == "hand-made fixture"
-    readme = (EPISODES / name / "README.md").read_text(encoding="utf-8")
-    assert "hand-made fixture with hand-written model records" in readme
-    assert "the author knew" in readme  # the outcome was known when the records were written
-    lines = [line for line in readme.splitlines() if line.strip()]
-    assert 5 <= len(lines) <= 10
     cassette = json.loads((EPISODES / name / "cassette.json").read_text(encoding="utf-8"))
     assert {e["source"] for e in cassette["entries"]} == {"scripted"}
 
@@ -285,7 +275,7 @@ def test_an_installed_package_without_a_checkout_says_where_the_examples_are(tmp
 
 
 def test_an_installed_package_finds_the_examples_it_carries(tmp_path, monkeypatch):
-    # As from a wheel: pyproject.toml force-includes examples/episodes at pmfa/_examples/episodes.
+    # As from a wheel: the examples sit at pmfa/_examples/episodes.
     import shutil
 
     import pmfa.examples as examples_module

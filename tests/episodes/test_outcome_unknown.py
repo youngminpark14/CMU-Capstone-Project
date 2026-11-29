@@ -1,9 +1,4 @@
-"""An order whose outcome is unknown: the episode waits ``OUTCOME_UNKNOWN`` and is reconciled.
-
-Sending raised an exchange error and the order could not be found, so it may stand on
-the exchange. Nothing may say it was refused, filled or never placed, and nothing may
-send it again: every later call only looks it up by its client order id.
-"""
+"""An order whose outcome is unknown: the episode waits ``OUTCOME_UNKNOWN`` and is reconciled."""
 
 from __future__ import annotations
 
@@ -93,7 +88,7 @@ def test_a_reconcile_that_finds_the_filled_order_records_it_and_ends_the_episode
     assert order.status is OrderStatus.FILLED and record.orders == [order]
     assert proposal_status(world, record) is ProposalStatus.EXECUTED
     assert len(world.executor.placed) == 1
-    assert again == record  # a finished episode is returned unchanged
+    assert again == record
     traded = [e for e in world.store.ledger() if e.market_ticker == order.market_ticker]
     assert traded and traded[0].traded
 
@@ -274,7 +269,6 @@ def test_a_second_controller_over_the_same_files_reconciles_what_the_first_left_
     assert record.exit is Exit.EXECUTED and len(placed) == 1
     [order] = second_world.store.list_orders()
     assert record.orders == [order] and order == exchange.find_order(placed[0])
-    # The trace goes on where the first process left it, numbered without gaps.
     assert record.trace[: len(waiting.trace)] == waiting.trace
 
 
@@ -288,7 +282,6 @@ def test_a_process_that_died_inside_reconcile_is_continued_without_a_second_orde
         first_world.executor.crash = True
         with pytest.raises(RuntimeError, match="died"):
             first.reconcile(waiting.episode_id)
-        # The wait was resumed and the process died in reconcile: no interrupt, next reconcile.
         snapshot = first.graph.get_state(first._config(waiting.episode_id))
         assert tuple(snapshot.next) == ("reconcile",) and not snapshot.interrupts
     saver.conn.close()
