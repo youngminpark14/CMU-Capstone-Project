@@ -1,15 +1,4 @@
-"""The SQLite implementation of the ``StateStore`` port.
-
-One database file holds every durable record: episodes and their traces, tree
-nodes, rejections, forecasts, proposals, reviews, orders and fills,
-settlements, equity marks, the ledger, remembered documents, the halt flag,
-and the stage.
-
-One connection serves every thread. MCP tools run on worker threads (SDK 2.x)
-or on the event loop (SDK 1.x), and a synchronous caller may drive the loop
-from yet another thread, so the connection is opened with
-``check_same_thread=False`` and every operation holds one lock.
-"""
+"""The SQLite implementation of the ``StateStore`` port."""
 
 from __future__ import annotations
 
@@ -102,7 +91,7 @@ class SqliteStore:
     # -- episodes and traces
 
     def save_episode(self, episode: EpisodeRecord) -> None:
-        """Insert or replace an episode. Its trace is kept apart, through ``append_trace``."""
+        """Insert or replace an episode."""
         stored = episode.model_copy(update={"trace": []})
         with self._write() as conn:
             conn.execute(
@@ -164,7 +153,7 @@ class SqliteStore:
     # -- scenario tree
 
     def put_node(self, node: TreeNode) -> None:
-        """Insert or update a node. An update keeps the node's original position."""
+        """Insert or update a node."""
         with self._write() as conn:
             conn.execute(
                 "INSERT INTO nodes (node_id, episode_id, depth, status, json) VALUES (?, ?, ?, ?, ?) "
@@ -187,7 +176,7 @@ class SqliteStore:
         return [TreeNode.model_validate_json(row["json"]) for row in rows]
 
     def record_rejection(self, episode_id: str, event_ticker: str, claim: str, reason: str) -> None:
-        """Remember a critic rejection. The same claim and reason for an event is kept once."""
+        """Remember a critic rejection."""
         with self._write() as conn:
             conn.execute(
                 "INSERT OR IGNORE INTO rejections (episode_id, event_ticker, claim, reason) "
@@ -221,7 +210,7 @@ class SqliteStore:
             )
 
     def last_forecast_time(self, event_ticker: str) -> datetime | None:
-        """The as-of time of the event's latest pipeline forecast. Baselines do not count."""
+        """The as-of time of the event's latest pipeline forecast."""
         rows = self._rows(
             "SELECT max(as_of) AS at FROM forecasts WHERE event_ticker = ? AND system = 'pipeline'",
             (event_ticker,),
@@ -232,7 +221,7 @@ class SqliteStore:
     def save_proposal(
         self, proposal: Proposal, status: ProposalStatus, card: ReviewCard | None = None
     ) -> None:
-        """Insert or replace a proposal. A save without a card keeps the card already stored."""
+        """Insert or replace a proposal."""
         with self._write() as conn:
             conn.execute(
                 "INSERT INTO proposals (proposal_id, episode_id, status, json, card_json) "
@@ -396,11 +385,7 @@ class SqliteStore:
             )
 
     def resolve_market(self, market_ticker: str, outcome: bool, resolved_at: datetime) -> int:
-        """Write the outcome and Brier scores onto every unresolved entry of a market.
-
-        ``brier`` is ``(probability - outcome)^2``; ``market_brier`` is the same
-        for the market price, when the entry has one. Returns how many entries changed.
-        """
+        """Write the outcome and Brier scores onto every unresolved entry of a market."""
         resolved_text = time_text(resolved_at)
         with self._write() as conn:
             rows = conn.execute(
@@ -423,7 +408,6 @@ class SqliteStore:
                         ),
                     }
                 )
-                # model_copy skips validation; round-trip so resolved_at is normalized to UTC.
                 resolved = LedgerEntry.model_validate(resolved.model_dump())
                 conn.execute(
                     "UPDATE ledger SET resolved_at = ?, json = ? WHERE entry_id = ?",
@@ -439,10 +423,7 @@ class SqliteStore:
         category: str | None = None,
         system: str | None = None,
     ) -> list[LedgerEntry]:
-        """Ledger entries in the order they were added.
-
-        With ``resolved_before``, only entries resolved strictly before that time.
-        """
+        """Ledger entries in the order they were added."""
         sql = "SELECT json FROM ledger WHERE 1 = 1"
         params: list[object] = []
         if resolved_before is not None:

@@ -1,10 +1,4 @@
-"""``pmfa report-status`` measures drawdown from the bankroll the mode actually has.
-
-In demo mode the bankroll is the demo subaccount's balance, which the demo
-executor records as equity marks; elsewhere it is the configured notional
-amount. A $200 loss is 2% of a $10,000 subaccount, not 20% of the notional
-$1,000, so the report must start from the right base and say which it used.
-"""
+"""``pmfa report-status`` measures drawdown from the bankroll the mode actually has."""
 
 from __future__ import annotations
 

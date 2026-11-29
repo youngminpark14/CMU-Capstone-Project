@@ -49,15 +49,10 @@ def test_nothing_holds_on_a_quiet_store() -> None:
 
 
 def test_equity_points_after_now_alone_are_nothing_to_measure_a_stop_from() -> None:
-    """A backtest order's equity point is written at its outcome time, later than the clock.
-
-    Until the clock reaches it, a store that holds only such a point has no equity to measure
-    the daily loss stop or the drawdown from, and the check must say so quietly, not fail.
-    """
+    """A backtest order's equity point is written at its outcome time, later than the clock."""
     store = SqliteStore(MEMORY)
     store.record_equity(NOW + timedelta(minutes=2), Decimal("900"))
     assert reasons(store) == []
-    # Once the clock reaches the point, it counts like any other.
     later = stop_reasons(store, CONFIG, SimClock(NOW + timedelta(minutes=2)), EVIDENCE)
     assert later == []  # one point: no earlier equity to have fallen from
 
@@ -147,8 +142,7 @@ def test_withdrawn_source_alone() -> None:
 
 
 def test_a_source_is_rechecked_only_for_orders_whose_outcome_is_known() -> None:
-    # ep-0 holds HOLD with no cited documents. ep-2 cites the minutes and its order, sent now,
-    # is priced from a later candle: until then nothing of it may be read, fills included.
+    # ep-0 holds HOLD citing nothing; ep-2 cites the minutes and its order's outcome is later.
     store = SqliteStore(MEMORY)
     store.save_episode(episode("ep-0"))
     held = fill(Side.YES, 10, "0.62", "0.17", NOW - timedelta(days=1), fill_id="f0")

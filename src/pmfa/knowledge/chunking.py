@@ -1,13 +1,4 @@
-"""Chunking: documents become passages a retriever can rank and a role can cite.
-
-A passage is about ``passage_words`` words with ``overlap_words`` of overlap with
-the passage before it, so a sentence cut at a boundary still appears whole in one
-of the two. The headline and the first paragraph always stay together in the
-first passage: the lede is where releases and articles state their news, and
-splitting it from its headline would leave a passage that says "rates" without
-saying whose. Passage ids are ``"{doc_id}#{n}"``, so re-chunking the same
-document gives the same ids and re-indexing is idempotent.
-"""
+"""Chunking: documents become passages a retriever can rank and a role can cite."""
 
 from __future__ import annotations
 
@@ -27,14 +18,7 @@ def _paragraphs(text: str) -> list[list[str]]:
 def passage_spans(
     first_paragraph_words: int, total_words: int, *, passage_words: int, overlap_words: int
 ) -> list[tuple[int, int]]:
-    """Word spans ``[start, end)`` of a body's passages.
-
-    The first span covers the whole first paragraph and at least ``passage_words``
-    words. A first paragraph longer than two passages (text with no paragraph
-    breaks, say) is not kept whole: the first span then holds ``passage_words``
-    words, so one run-on document cannot become one giant passage. Every later
-    span starts ``overlap_words`` before the previous one ends.
-    """
+    """Word spans ``[start, end)`` of a body's passages."""
     if passage_words <= 0:
         raise ValueError("passage_words must be positive")
     if not 0 <= overlap_words < passage_words:
@@ -59,11 +43,7 @@ def chunk_document(
     passage_words: int = 250,
     overlap_words: int = 50,
 ) -> list[Passage]:
-    """Split one document into passages tagged with its source, URL, title, publish time and origin.
-
-    The first passage starts with the headline. Word counts refer to the body;
-    the headline rides along on top of the first passage.
-    """
+    """Split one document into passages tagged with its metadata and origin."""
     paragraphs = _paragraphs(document.text)
     words = [w for p in paragraphs for w in p]
     first_paragraph = len(paragraphs[0]) if paragraphs else 0

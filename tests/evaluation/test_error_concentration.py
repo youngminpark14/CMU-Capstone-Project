@@ -9,20 +9,7 @@ from pmfa.evaluation.run_metrics import compute_metrics, error_concentration
 
 from .factories import frow
 
-# Squared error (p - outcome)^2 per row, by hand:
-#   EV-A-1  p 0.95, NO   0.9025   above 0.90
-#   EV-A-2  p 0.05, NO   0.0025   below 0.10
-#   EV-B-1  p 0.50, YES  0.25     0.10 to 0.90  (7 days before close)
-#   EV-B-1  p 0.60, YES  0.16     0.10 to 0.90  (1 day before close)
-#   EV-B-2  p 0.85, YES  0.0225   0.10 to 0.90
-#   EV-C-1  p 0.10, NO   0.01     0.10 to 0.90  (0.10 itself is in the middle band)
-#   EV-C-2  p 0.90, YES  0.01     0.10 to 0.90  (0.90 itself is in the middle band)
-#   EV-C-1  abstained            not in the pooled answered Brier, so not counted
-# Total 0.9025 + 0.0025 + 0.25 + 0.16 + 0.0225 + 0.01 + 0.01 = 1.3575 over 7 rows.
-# Bands: below 0.0025 / 1.3575 = 0.0018 (1 row); middle 0.4525 / 1.3575 = 0.3333 (5 rows);
-#        above 0.9025 / 1.3575 = 0.6648 (1 row).
-# Events: EV-A 0.905 / 1.3575 = 0.6667 (2 rows); EV-B 0.4325; EV-C 0.02.
-# Markets: EV-A-1 0.9025 (0.6648); EV-B-1 0.41 (0.3020, 2 rows); EV-B-2 0.0225 (0.0166).
+# By hand: squared errors total 1.3575 over 7 rows; band shares 0.0018, 0.3333 and 0.6648.
 ROWS = [
     frow(0.95, 0.95, False, event="EV-A", market="EV-A-1"),
     frow(0.05, 0.05, False, event="EV-A", market="EV-A-2"),
@@ -73,8 +60,7 @@ def test_the_block_sits_beside_each_scored_systems_pooled_metrics() -> None:
         r.model_copy(update={"system": "market", "probability": r.market_price}) for r in ROWS
     ]
     abstained_only = [frow(None, 0.5, True, system="prompt_only")]
-    # A news-triggered row of the trading pass (no horizon): outside the pooled
-    # Brier score, so its squared error of 0.81 must not be counted.
+    # A news-triggered row (no horizon) is outside the pooled Brier score: 0.81 not counted.
     news = frow(0.9, 0.5, False, event="EV-N", market="EV-N-1").model_copy(
         update={"horizon_days": None}
     )

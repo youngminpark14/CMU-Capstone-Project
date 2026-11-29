@@ -1,4 +1,4 @@
-"""The CrewAI runner, run in a subprocess with the network refused (see ``crewai_probe.py``)."""
+"""The CrewAI runner, run in a subprocess with the network refused."""
 
 from __future__ import annotations
 
@@ -145,17 +145,14 @@ def test_inherited_variables_cannot_turn_crewai_tracing_back_on(hostile_env_repo
 
 
 def test_crewai_does_not_load_a_dotenv_file(hostile_env_report):
-    # Secrets come from the environment only; CrewAI's import-time load_dotenv() is switched off.
     assert hostile_env_report["from_dotenv"] is None
     assert hostile_env_report["env"]["PYTHON_DOTENV_DISABLED"] == "1"
 
 
 def test_kickoff_makes_no_network_call_and_prints_nothing(probe):
-    # The probe refuses and records every socket connection; with CrewAI's telemetry
-    # left on, it records the exporter's attempts at exit, so an empty list means none.
     report = probe["report"]
     assert report["network_attempts"] == []
-    assert probe["attempts_at_exit"] == []  # telemetry exporters flush at exit; none ran
+    assert probe["attempts_at_exit"] == []
     assert report["env"]["CREWAI_DISABLE_TELEMETRY"] == "true"
     assert report["env"]["CREWAI_TRACING_ENABLED"] == "false"
     assert probe["stdout"] == ""

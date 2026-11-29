@@ -1,31 +1,4 @@
-"""``pmfa review``, ``pmfa reconcile``, ``pmfa halt`` and ``pmfa stage``: oversight of the live modes.
-
-- ``review list | show ID | approve ID | resize ID --contracts N | reject ID --reason CODE``.
-  Deciding resumes the paused episode through a controller built on the same
-  state and checkpoint files as the process that paused it, and prints what
-  happened (executed with fills, gate rejected at the current price, expired, ...).
-- ``reconcile [--episode ID]`` asks the exchange now about every order whose
-  outcome is unknown (an exchange error while sending, and no lookup could find
-  it), or about the one named episode whose order may be on the exchange. It
-  looks each order up by its client order id and never sends one, halted or not,
-  and prints one line per episode; it exits 1 while any outcome is still unknown.
-- ``halt [--reason TEXT]`` sets the persisted flag, then cancels every open
-  order; ``halt --resume`` clears it; ``halt --status`` shows it. Without
-  ``--mode``, halt acts on every live mode (shadow and demo): all the flags are
-  set before any exchange is contacted, and a mode whose world cannot be opened
-  (demo without its credentials) is reported while its flag stays set.
-- ``stage status | advance | demote --reason TEXT`` through the stage manager.
-  ``status`` and ``advance`` take ``--from-run RUN_DIR`` (repeatable): the
-  backtest -> shadow benchmark then also counts the scored forecasts of those
-  ``pmfa backtest`` runs, whose ledgers live in the run directories, not in the
-  live database. The ladder governs real-money progression only.
-
-Every other command takes ``--mode shadow|demo`` (default shadow) to choose the
-world; for halt, ``--mode`` narrows it to one mode. Commands that only read or
-write stored state (review list and show, halt status and resume, stage) open
-the mode's database alone, so they work without network access or demo
-credentials. Imports happen inside the commands.
-"""
+"""``pmfa review``, ``reconcile``, ``halt`` and ``stage``: oversight of the live modes."""
 
 from __future__ import annotations
 
@@ -322,7 +295,6 @@ def halt(
                 typer.echo(f"not halted ({m.value})")
         return
 
-    # Every flag is set first, from the databases alone, so a halt never depends on an exchange.
     at = datetime.now(UTC)
     for m in modes:
         with open_store(m.run_mode, config) as store:
@@ -334,8 +306,6 @@ def halt(
             with live_session.open_session(m.run_mode, config) as s:
                 cancelled = halt_now(s.world.store, s.world.executor, s.world.clock, reason)
         except ConfigError as exc:
-            # Without --mode, a mode that cannot be opened here (demo without its keys) is
-            # reported; its flag still blocks every new order.
             typer.echo(
                 f"{m.value}: the flag is set; open orders were not cancelled: {exc}", err=True
             )

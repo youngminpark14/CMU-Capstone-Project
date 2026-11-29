@@ -10,7 +10,7 @@ from pmfa.world.evidence.http import FetchError, FetchRefused, PoliteFetcher
 
 
 class Clock:
-    """A fake clock whose sleep moves it forward, so spacing is measured without waiting."""
+    """A fake clock whose sleep moves it forward instead of waiting."""
 
     def __init__(self) -> None:
         self.now = 1000.0
@@ -79,7 +79,6 @@ def test_every_url_is_fetched_once(tmp_path):
     again = second.get("https://example.gov/x.json")
     assert again.from_cache and again.text == "[1]"
     assert calls == ["https://example.gov/x.json"]
-    # refresh asks the site again (still spaced).
     second.get("https://example.gov/x.json", refresh=True)
     assert len(calls) == 2
 
@@ -99,7 +98,7 @@ def test_refusal_raises_clear_error_and_is_remembered(tmp_path):
     assert "bls.gov" in str(first.value)
     with pytest.raises(FetchRefused):
         fetcher.get("https://www.bls.gov/robots.txt")
-    assert len(calls) == 1  # the refusal was not asked again
+    assert len(calls) == 1
 
 
 def test_other_failures_are_fetch_errors_not_refusals(tmp_path):

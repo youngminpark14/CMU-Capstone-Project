@@ -1,32 +1,4 @@
-"""The Chroma collections behind retrieval, with the as-of rule built into every query.
-
-Three retrieval collections:
-
-- ``events``: one document per event; returned only while ``open_time <= as_of < close_time``.
-- ``evidence``: one row per passage; returned only when ``published_at <= as_of``.
-- ``ledger``: one row per resolved forecast; returned only when ``resolved_at < as_of``.
-
-A fourth, internal collection, ``documents``, holds one row per evidence
-document: its body text, metadata and mean passage vector. Origin resolution
-compares the bodies, and the collection lets a reopened persistent index keep
-resolving origins for new documents. It is never searched by a retrieval call.
-
-Times are stored as integer epoch seconds. Rounding is always toward exclusion:
-a publish time is rounded up and an as-of time down, so a document published a
-fraction of a second after the as-of time can never pass the filter. Embeddings
-are always passed explicitly, so Chroma never loads its own model, and
-telemetry is off.
-
-Every search is exact and repeatable. Chroma stores the rows and applies the
-time filter inside the read; the rows that pass it are ranked here, by cosine
-similarity and then by a fixed tie-break. Chroma's own nearest-neighbour search
-is approximate: on the frozen data it returned different passages for the same
-query in different runs, and tied rows in a different order, so two identical
-backtests asked the models different questions. The cost is a read of every
-eligible row per search: about 0.2 s for the backtest's 700 passages, about
-1 s and 850 MB for 5,000 rows and about 4 s and 2.8 GB for 20,000 (2048-number
-vectors). A collection much larger than that needs another design.
-"""
+"""The Chroma collections behind retrieval, with the as-of rule built into every query."""
 
 from __future__ import annotations
 
@@ -98,11 +70,7 @@ def _settings() -> Any:
 
 
 class ChromaIndex:
-    """The collections of one knowledge store, persistent in ``path`` or in memory.
-
-    Every in-memory instance gets its own Chroma database, because chromadb
-    shares a single in-memory system across all ephemeral clients of a process.
-    """
+    """The collections of one knowledge store, persistent in ``path`` or in memory."""
 
     def __init__(self, embedder: Embedder, path: str | Path | None = None) -> None:
         import chromadb
@@ -135,7 +103,7 @@ class ChromaIndex:
         return collection
 
     def close(self) -> None:
-        """Release the client. An in-memory index is dropped with it."""
+        """Release the client."""
         import chromadb
 
         if self._database is not None:
@@ -147,13 +115,13 @@ class ChromaIndex:
     # -- vectors
 
     def embed(self, texts: list[str]) -> np.ndarray:
-        """Embed with the index's own embedder: the only embedder its vectors match."""
+        """Embed with the index's own embedder."""
         vectors = self.embedder.embed(texts)
         if vectors.shape != (len(texts), self.embedder.dimension):
             raise EmbedderMismatch("the embedder returned vectors of the wrong shape")
         return vectors
 
-    # -- writes (ingestion; nothing here reads for a caller)
+    # -- writes
 
     def upsert(
         self,
@@ -164,7 +132,7 @@ class ChromaIndex:
         metadatas: list[dict[str, Any]],
         documents: list[str] | None = None,
     ) -> None:
-        """Insert or replace rows. The same ids and content always leave the same state."""
+        """Insert or replace rows."""
         if not ids:
             return
         collection = self._collections[name]
@@ -202,7 +170,7 @@ class ChromaIndex:
     def count(self, name: str) -> int:
         return int(self._collections[name].count())
 
-    # -- reads: each one carries its as-of filter, and there is no other way in
+    # -- reads, each with its as-of filter
 
     def query_evidence(
         self,
@@ -213,11 +181,7 @@ class ChromaIndex:
         published_after: datetime | None = None,
         exclude_sources: Collection[str] = (),
     ) -> list[Hit]:
-        """Passages with ``published_after < published_at <= as_of``, most similar first.
-
-        Passages equally similar (to six decimals) come in id order. Passages of a
-        source in ``exclude_sources`` are left out inside the read.
-        """
+        """Passages with ``published_after < published_at <= as_of``, most similar first."""
         if n <= 0:
             return []
         clauses: list[dict[str, Any]] = [{"published_ts": {"$lte": floor_ts(as_of)}}]
@@ -239,7 +203,7 @@ class ChromaIndex:
         ]
 
     def get_evidence(self, passage_ids: list[str], *, as_of: datetime) -> list[Row]:
-        """Passages by id, published at or before ``as_of``. Missing ids are left out."""
+        """Passages by id, published at or before ``as_of``."""
         if not passage_ids:
             return []
         result = self._collections[EVIDENCE].get(
@@ -250,24 +214,7 @@ class ChromaIndex:
         return _rows(result)
 
     def query_events(self, vector: np.ndarray, *, as_of: datetime, n: int) -> list[Hit]:
-        """Events open at ``as_of``, each series' next event to close before its later ones.
-
-        The listings with ``open_ts <= as_of < close_ts`` are ordered by their
-        place in their series (the event that closes first, then the one after
-        it, and so on), then by similarity to ``vector``, then by row id. So
-        the first hit of each series is its next event. An exchange lists
-        several months or meetings of one series at once, and a document is
-        evidence for the nearest of them first; ranked by similarity alone, the
-        later months of one series crowd the nearest event of another series
-        out of a short list. The events are few, so every current listing is
-        read and ranked here; the time filter is inside the read.
-
-        Both bounds compare with the as-of time rounded down. That is still safe
-        at the close, because ``close_ts`` is stored rounded down too, and
-        ``floor(close) > floor(as_of)`` implies ``close > as_of``. Using one
-        rounding for both makes back-to-back listings of an event meet without
-        a gap or an overlap.
-        """
+        """Events open at ``as_of``, each series' next event to close before its later ones."""
         if n <= 0:
             return []
         at = floor_ts(as_of)
@@ -275,8 +222,6 @@ class ChromaIndex:
         by_series: dict[str, list[tuple[int, float, Row]]] = {}
         for similarity, row in self._scored(EVENTS, vector, where):
             series = str(row.metadata.get("series_ticker") or row.id)
-            # A row written before the event's own close was stored cannot be placed (its
-            # listing's close is not the event's), so it comes after the rows that can.
             closes = int(row.metadata.get("event_close_ts", _CLOSE_UNKNOWN))
             by_series.setdefault(series, []).append((closes, similarity, row))
         ordered: list[tuple[int, float, str, float, Row]] = []
@@ -301,16 +246,7 @@ class ChromaIndex:
         category: str | None = None,
         exclude_category: str | None = None,
     ) -> list[Hit]:
-        """The ``n`` ledger entries most like ``vector`` with ``resolved_at < as_of``.
-
-        Optionally in or outside one category. The search is exact and its order
-        is fixed: by similarity, then the later resolution, then the id. One
-        market forecast at several horizons gives several rows with the same
-        text, so ties are the rule here, and the nearest-neighbour index returns
-        tied rows in an order that changes from run to run. The ledger holds one
-        row per resolved forecast, few enough to read every eligible one and
-        rank them. The time filter is still inside the read.
-        """
+        """The ``n`` ledger entries most like ``vector`` with ``resolved_at < as_of``."""
         if n <= 0:
             return []
         clauses: list[dict[str, Any]] = [{"resolved_ts": {"$lt": ceil_ts(as_of)}}]
@@ -334,16 +270,9 @@ class ChromaIndex:
     def _scored(
         self, name: str, vector: np.ndarray, where: dict[str, Any]
     ) -> list[tuple[float, Row]]:
-        """Every row of ``name`` that passes ``where``, with its cosine similarity to ``vector``.
-
-        The filter runs inside the read. See the module docstring for why the
-        rows are ranked here and not by Chroma's nearest-neighbour search. The
-        similarity is kept to ``_TIE_DECIMALS``: stored vectors are 32-bit
-        floats, so what lies beyond is noise that differs with the machine's
-        arithmetic, and a recorded trace must not depend on it.
-        """
+        """Every row of ``name`` that passes ``where``, with its cosine similarity to ``vector``."""
         rows: list[Row] = []
-        while True:  # in pages: one read of more than about 32,000 rows fails inside Chroma
+        while True:
             page = _rows(
                 self._collections[name].get(
                     where=where,
@@ -371,7 +300,7 @@ _TIE_DECIMALS = 6
 """Similarities are kept to this many decimals, and equal ones are a tie."""
 
 _PAGE = 10_000
-"""Rows per read. Chroma's ``get`` fails above 32,766 rows (SQLite's limit on variables)."""
+"""Rows per read."""
 
 _CLOSE_UNKNOWN = 2**62
 """Sorts an event row that does not carry its event's close time after every row that does."""

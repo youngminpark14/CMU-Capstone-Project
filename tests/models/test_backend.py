@@ -163,7 +163,7 @@ def test_the_key_is_read_from_the_environment_at_call_time(monkeypatch):
 
 
 def test_a_workspace_id_in_the_environment_is_sent_with_every_request(monkeypatch):
-    """A key that is not scoped to one workspace is refused unless each request names one."""
+    """A workspace id set in the environment goes out as a header on every request."""
     monkeypatch.delenv(WORKSPACE_ENV, raising=False)
     answer = message(OUTPUTS[RoleTask.MATCH].model_dump_json(), model="m")
     capture = Capture(answer, answer)

@@ -39,7 +39,7 @@ def make(cfg: Config | None = None, path: Path | None = None) -> ChromaKnowledge
 
 
 def syndicated_copies() -> list[Document]:
-    """The wire story as two other outlets ran it: a reprint line and a new headline; re-punctuated."""
+    """The wire story as two other outlets ran it: with a reprint line, and re-punctuated."""
     return [
         doc(
             "daily-paper-fed",
@@ -96,11 +96,7 @@ def test_fractional_second_after_as_of_is_excluded(knowledge: ChromaKnowledge) -
 
 
 def _found(knowledge: ChromaKnowledge, as_of: datetime) -> tuple[set[str], set[str]]:
-    """The documents that a search and a lookup by passage id return at ``as_of``.
-
-    Decision 0026: publish times are rounded up to the second and as-of times down,
-    so nothing published after the as-of time can share its second and be read.
-    """
+    """The documents that a search and a lookup by passage id return at ``as_of``."""
     hits = knowledge.search_evidence(
         [FED_SPEECH, FED_STATEMENT], as_of=as_of, category="fed_decision", k=50
     )
@@ -417,11 +413,7 @@ def test_only_events_open_at_as_of_are_returned(knowledge: ChromaKnowledge) -> N
 def test_the_events_search_lists_the_next_event_of_each_series_first(
     knowledge: ChromaKnowledge,
 ) -> None:
-    """Several months of one series are listed at once; they must not crowd out another series.
-
-    In the first paid run four CPI months took four of five places, so the
-    nearest Fed meeting was not among the candidates for a Fed speech.
-    """
+    """Several months of one series are listed at once; they must not crowd out another series."""
     opened = datetime(2026, 6, 1, tzinfo=UTC)
 
     def cpi(month: str, closes: datetime) -> Event:
@@ -463,11 +455,7 @@ def test_the_events_search_lists_the_next_event_of_each_series_first(
 def test_a_series_next_event_is_judged_by_the_events_close_not_a_listings(
     knowledge: ChromaKnowledge,
 ) -> None:
-    """A ladder's listing ends when its next strike opens, which says nothing of the event's close.
-
-    On the frozen data the August inflation event gets a strike on 20 July, so its
-    first listing ends before the July event closes on 12 August.
-    """
+    """A series' next event is chosen by the event's close, not by when a listing ends."""
     opened = datetime(2026, 6, 1, tzinfo=UTC)
     july_closes = datetime(2026, 8, 12, 12, 29, tzinfo=UTC)
     august_closes = datetime(2026, 9, 11, 12, 29, tzinfo=UTC)
@@ -550,11 +538,7 @@ def test_the_event_document_lists_only_strikes_open_at_as_of(
 def test_the_evidence_search_is_exact_and_the_same_on_two_copies_of_an_index(
     tmp_path: Path,
 ) -> None:
-    """Every passage that passes the time filter is ranked: nothing nearer is left out.
-
-    Chroma's own nearest-neighbour search is approximate. On the frozen data it
-    returned different passages for the same query in two identical runs.
-    """
+    """Every passage that passes the time filter is ranked: nothing nearer is left out."""
     first, second = tmp_path / "a", tmp_path / "b"
     small = config(passage_words=30, passage_overlap_words=5)  # several passages per document
     with make(small, path=first) as k:
@@ -588,11 +572,7 @@ def test_the_evidence_search_is_exact_and_the_same_on_two_copies_of_an_index(
 def test_no_search_uses_chromas_own_nearest_neighbour_query(
     knowledge: ChromaKnowledge, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Chroma's ``query`` is approximate and not repeatable: every search must rank in code.
-
-    On a corpus this small Chroma's query happens to be exact, so comparing
-    results cannot tell the two apart; forbidding the call can.
-    """
+    """No search calls Chroma's approximate ``query``: every search ranks in code."""
     from chromadb.api.models.Collection import Collection
 
     def forbidden(self, *args, **kwargs):  # type: ignore[no-untyped-def]
@@ -622,7 +602,7 @@ def test_no_search_uses_chromas_own_nearest_neighbour_query(
 def test_a_search_reads_its_rows_in_pages(
     knowledge: ChromaKnowledge, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """One read of more than about 32,000 rows fails inside Chroma, so reads are paged."""
+    """A search reads its rows in pages and gets the same hits as one whole read."""
     from pmfa.knowledge import index as index_module
 
     small = config(passage_words=30, passage_overlap_words=5)
@@ -703,10 +683,7 @@ def test_ledger_returns_resolved_before_as_of_same_category_first(
 
 
 def test_similarities_equal_to_six_decimals_are_a_tie(knowledge: ChromaKnowledge) -> None:
-    """Stored vectors are 32-bit floats, so a difference past the sixth decimal is noise.
-
-    Two rows whose similarity differs only there are ordered by the later resolution.
-    """
+    """Similarities equal to six decimals are reported and ordered as a tie."""
     held = "Will the Fed hold rates in September?"
     earlier = entry("exact", held, "fed_decision", datetime(2026, 9, 17, tzinfo=UTC))
     later = entry("nearly", held, "fed_decision", datetime(2026, 9, 20, tzinfo=UTC))
@@ -732,12 +709,7 @@ def test_similarities_equal_to_six_decimals_are_a_tie(knowledge: ChromaKnowledge
 
 
 def test_tied_ledger_entries_come_back_in_one_fixed_order() -> None:
-    """One market forecast at three horizons gives three rows with the same text.
-
-    Such rows tie on similarity, and a nearest-neighbour index returns ties in an
-    order that depends on how the index was built. The search ranks every
-    eligible row itself: by similarity, then the later resolution, then the id.
-    """
+    """One market forecast at three horizons gives three rows with the same text."""
     import itertools
 
     held = "Will the Fed hold rates in September?"

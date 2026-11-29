@@ -1,11 +1,4 @@
-"""A world rebuilt from a recording's file starts where the recorded world stood.
-
-Each test puts a history into a paper world's store, records the world at the
-as-of time, rebuilds a world from the recorded file, and compares what the two
-answer at that time: the balance and positions sizing reads, the risk state, and
-the self-halt conditions. A trace saved late in a trading simulation replays to
-the same decision only if these agree.
-"""
+"""A world rebuilt from a recording's file starts where the recorded world stood."""
 
 from __future__ import annotations
 
@@ -29,9 +22,7 @@ from pmfa.world.recording import Recording
 from .factories import AS_OF, CUT, EVENT, HOLD, NoModels, prior_fill, prior_order, world_file
 
 EXPECTED_FIRST_EQUITY = Decimal("1000.01")
-"""The factory's account with ``prior_order`` marked at the trigger: 1000 less 5 x 0.60 and the
-0.09 fee is 996.91 in cash, and the five NO contracts of the cut market are worth its NO bid,
-1 - 0.38 = 0.62, each (the market has no book, so its quote makes one): 3.10."""
+"""``prior_order`` marked at the trigger: 996.91 cash plus five NO cut contracts at 0.62 (3.10)."""
 
 
 def _order(
@@ -190,9 +181,7 @@ def test_the_fill_failure_stop_reads_the_same_last_orders_in_send_order_in_the_r
 
     rebuilt = _rebuilt(world)
 
-    # In send order the last ten are o1..o10, two of them unfilled (o1 and o10). Ordered by
-    # outcome they would be o2..o10 and o0, and reversed o9..o0: either way one unfilled order
-    # falls out of the last ten and the stop would not hold.
+    # In send order the last ten are o1..o10, two unfilled; by outcome only one would be.
     reasons = stop_reasons(world.store, world.config, world.clock, world.evidence)
     assert "fill failures: 2 of the last 10 orders did not fill" in reasons
     assert stop_reasons(rebuilt.store, rebuilt.config, rebuilt.clock, rebuilt.evidence) == reasons
@@ -222,7 +211,7 @@ def test_the_rejections_and_last_forecast_an_episode_reads_are_in_the_rebuilt_wo
     store.save_forecast(_forecast(EVENT, AS_OF - timedelta(days=1)))
     other = "KXOTHER-26DEC"  # an event the episode never asks about
     store.record_rejection("ep-earlier", other, "claim B", "unsupported")
-    # Forecast at the same instant by an episode that started later: in this one's future.
+    # A forecast after the as-of time: not in the rebuilt world.
     late = "KXLATE-26DEC"
     store.save_forecast(_forecast(late, AS_OF + timedelta(hours=1)))
 
@@ -254,7 +243,6 @@ def test_a_file_with_a_prior_order_and_no_equity_point_gets_one_at_the_trigger_t
     [order] = world.store.list_orders()
     assert order.fills == [prior_fill()]
     assert [(p.market_ticker, p.contracts) for p in world.executor.positions()] == [(CUT, 5)]
-    # One equity point at the trigger time, the starting account marked then: the bankroll
-    # less the fill's cost and fee, plus the five NO contracts at the cut market's NO bid.
+    # One equity point at the trigger: cash after the fill plus five NO contracts at the NO bid.
     assert world.store.equity_series() == [(AS_OF, EXPECTED_FIRST_EQUITY)]
     assert world.store.list_settlements() == []

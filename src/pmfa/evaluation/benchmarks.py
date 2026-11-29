@@ -1,12 +1,4 @@
-"""The stage benchmarks: what the ledger must show before the agent advances a stage.
-
-Backtest to shadow: Brier skill above zero on at least 200 backtested markets.
-Shadow to approval: four shadow weeks with positive simulated P&L after fees and
-drawdown under 10%. Approval to autonomous: at least 100 approved trades with
-under 15% overridden. Thresholds come from ``config.stages``. Each benchmark
-returns whether it is met together with the numbers behind it, and a plain
-sentence for every condition that failed.
-"""
+"""The stage benchmarks: what the ledger must show before the agent advances a stage."""
 
 from __future__ import annotations
 
@@ -60,12 +52,7 @@ class ApprovalBenchmark(Record):
 
 
 def backtest_benchmark(rows: Sequence[ForecastRow], *, stages: StageConfig) -> BacktestBenchmark:
-    """Brier skill above zero on at least ``stages.backtest_min_markets`` backtested markets.
-
-    Skill uses the stricter variant, scoring an abstention as the market price,
-    so abstaining on hard markets cannot carry the benchmark. The market count
-    is the markets the system actually forecast.
-    """
+    """Brier skill above zero on at least ``stages.backtest_min_markets`` backtested markets."""
     skill = brier_skill(rows, abstain_as_market=True)
     size = sample_size(rows)
     shortfalls: list[str] = []
@@ -93,12 +80,7 @@ def shadow_benchmark(
     end: datetime,
     stages: StageConfig,
 ) -> ShadowBenchmark:
-    """``stages.shadow_min_weeks`` shadow weeks, positive P&L after fees, drawdown under the limit.
-
-    ``start`` and ``end`` bound the shadow period; ``trades`` are its simulated
-    fills. P&L is realized (settled trades only) and drawdown is taken on the
-    equity curve from ``bankroll``.
-    """
+    """Enough shadow weeks, positive P&L after fees, and drawdown under the limit."""
     if end < start:
         raise ValueError("the shadow period ends before it starts")
     summary = pnl_summary(trades)
@@ -131,12 +113,7 @@ def shadow_benchmark(
 def approval_benchmark(
     reviews: Sequence[Review | ReviewDecision], *, stages: StageConfig
 ) -> ApprovalBenchmark:
-    """At least ``stages.approval_min_trades`` reviewed trades, under the override limit.
-
-    Every human decision in the approval stage counts as a trade; a resize or a
-    reject is an override. The fraction is compared exactly, so 15 overrides in
-    100 trades is not under 15%.
-    """
+    """At least ``stages.approval_min_trades`` reviewed trades, under the override limit."""
     decisions = [r.decision if isinstance(r, Review) else r for r in reviews]
     n = len(decisions)
     overridden = sum(d is not ReviewDecision.APPROVE for d in decisions)

@@ -1,9 +1,4 @@
-"""Test helpers: real event fixtures, a scripted Models stand-in, and request builders.
-
-The scripted models answer GENERATE from a table keyed by (level id, parent claim)
-and SCORE from a table keyed by scenario claim. Every call is recorded so tests
-can inspect what each role was shown.
-"""
+"""Test helpers: real event fixtures, a scripted Models stand-in, and request builders."""
 
 from __future__ import annotations
 
@@ -53,11 +48,7 @@ def _dec(value: object) -> Decimal | None:
 
 
 def load_event(name: str, *, raw_subtitle: bool = False) -> Event:
-    """A trimmed real event in the exchange's wire format, as a project record.
-
-    The YES label (``yes_sub_title``) becomes ``Market.subtitle`` unless
-    ``raw_subtitle`` asks for the exchange's own ``subtitle`` field.
-    """
+    """A trimmed real event in the exchange's wire format, as a project record."""
     data = json.loads((FIXTURES / f"{name}.json").read_text(encoding="utf-8"))["event"]
     markets = [
         Market(
@@ -311,7 +302,7 @@ C25 = "KXFEDDECISION-26DEC-C25"
 def threshold_size_fn(
     ticker: str = C25, price: str = "0.50"
 ) -> Callable[[Forecast], SizingSummary]:
-    """Buy 10 YES above the price, 10 NO below it: enough to see flips and size changes."""
+    """A sizing function: 10 YES above the price, 10 NO below it, nothing at it."""
     p0 = float(price)
 
     def size(forecast: Forecast) -> SizingSummary:

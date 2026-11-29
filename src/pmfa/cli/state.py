@@ -1,19 +1,4 @@
-"""``pmfa state-server``, ``pmfa resolve``, ``pmfa config show|check`` and ``pmfa report-status``.
-
-- ``state-server [--db PATH]`` serves the state database over MCP on stdio,
-  with the knowledge index and the read-only production exchange when they can
-  be built without credentials, so a reviewer's MCP client can search and read
-  rules as well as browse episodes. stdout carries protocol messages only.
-- ``resolve [--mode]`` runs the outcome resolver once and prints what resolved.
-- ``config show`` prints the effective configuration as TOML (``pmfa.toml`` at
-  the repository root is this output for the built-in defaults, and a test keeps
-  the two equal); ``config check [PATH]`` validates a file and prints the problems.
-- ``report-status [--mode]`` prints the monitoring report the spec asks for in
-  place of a dashboard: P&L, drawdown, exits and gate rejections by reason, fill
-  quality, overrides, calibration by category, the stage and the halt state,
-  how many orders have an unknown outcome, and each unfinished episode that is
-  not waiting for a review, with the command that settles it.
-"""
+"""``pmfa state-server``, ``resolve``, ``config show|check`` and ``report-status``."""
 
 from __future__ import annotations
 
@@ -80,7 +65,6 @@ def _toml_value(value: Any) -> str:
     if isinstance(value, Enum):
         return json.dumps(value.value)
     if isinstance(value, Decimal):
-        # Written without trailing zeros, so a file read back and written again is unchanged.
         return format(value.normalize(), "f")
     if isinstance(value, int):
         return str(value)
@@ -161,7 +145,7 @@ def config_show() -> None:
 
 
 def config_problems(exc: Exception) -> list[str]:
-    """One line per problem behind a ``ConfigError`` (field errors and failed consistency checks)."""
+    """One line per problem behind a ``ConfigError``: field errors and failed checks."""
     from pydantic import ValidationError
 
     cause = exc.__cause__
@@ -233,7 +217,6 @@ def state_server(
     logging.basicConfig(level=logging.WARNING, stream=sys.stderr)
     log = logging.getLogger("pmfa.state-server")
     closers = []
-    # Anything a library prints while the ports are built goes to stderr, not the protocol stream.
     with contextlib.redirect_stdout(sys.stderr):
         config = load_config()
         target = db or live_paths(config, RunMode.SHADOW)[0]
@@ -246,7 +229,7 @@ def state_server(
 
             knowledge = ChromaKnowledge(config, path=config.paths.index_dir())
             closers.append(knowledge.close)
-        except Exception as exc:  # the server still serves stored state without it
+        except Exception as exc:
             log.warning("knowledge index not available: %s", exc)
         try:
             from pmfa.world.clocks import SystemClock
@@ -302,14 +285,7 @@ def _counts_line(counts: dict[str, int]) -> str:
 def drawdown_base(
     marks: list[tuple[datetime, Decimal]], config: Config, mode: RunMode
 ) -> tuple[Decimal, str]:
-    """The bankroll the report's drawdown starts from, and words saying which one it is.
-
-    The spec makes the bankroll the demo subaccount's balance in demo mode and the
-    notional amount elsewhere. The demo executor records the subaccount's marked
-    equity in the demo store, so in demo mode the first mark is the balance the
-    run started from. Without a mark, or with a mark of zero or less (a fraction of
-    nothing means nothing), the notional bankroll stands in, and the words say so.
-    """
+    """The bankroll the report's drawdown starts from, and words saying which one it is."""
     from pmfa.records.base import RunMode
 
     if mode is RunMode.DEMO and marks and marks[0][1] > 0:

@@ -1,39 +1,4 @@
-"""Rehearse the whole backtest on the frozen data, with no key and no spending.
-
-Every role answer here comes from a fixed rule in this file, not from a model:
-the Monitor takes the first candidate event, the Researcher keeps every passage,
-the Generator proposes one scenario, and the Critic and the baselines always
-give the same distribution (most of the mass on the middle option, or quantiles
-around the middle strike). **So no forecast in a rehearsal means anything, and
-nothing it scores is a result.** Its manifest and report say the models were
-supplied by the caller, and ``pmfa report --publish`` refuses such a run.
-
-What a rehearsal is for: it drives the pipeline around the models over the real
-snapshot and corpus before any money is spent. It builds the retrieval indexes,
-runs every scoring point for every system and every news trigger of the trading
-pass, sizes and gates orders against real books, fills them from real candles,
-settles outcomes before each scoring point and each news trigger (so later
-critics are given calibration examples), applies the stops, saves traces and
-replays each one, and writes the report. A rehearsal that passes shows a paid
-run will not fail on the data or on those steps.
-
-What it does not exercise is the model side. The fixed rules stand in for the
-gateway, so its structured-output schemas, the response cache, cassette
-recording, the role runners and the dollar caps are never reached (the
-per-episode call cap still applies). The critic here always scores, so critic
-rejections and evidence follow-ups never run. And it cannot show how a model's
-answers behave.
-
-Run it after ``pmfa data build``, from the repository root::
-
-    uv run python scripts/rehearse_backtest.py
-
-It writes ``runs/<date>-rehearsal`` (ignored by git) and prints a summary. It
-exits 0 only when the run completed, every pipeline episode's answers were
-accepted, forecasts were made, at least one order was sent, and every saved
-trace replays and matches. It refuses to write into a directory that holds a
-run it did not make.
-"""
+"""Rehearse the whole backtest on the frozen data, with no key and no spending."""
 
 from __future__ import annotations
 
@@ -190,7 +155,7 @@ def _baseline(payload: Record) -> Record:
 
 
 def rehearsal_models(config: Config) -> ScriptedModels:
-    """The fixed rules above behind the ``Models`` port."""
+    """The rehearsal's fixed role rules behind the ``Models`` port."""
     return ScriptedModels(
         {
             RoleTask.MATCH: _match,
@@ -205,7 +170,7 @@ def rehearsal_models(config: Config) -> ScriptedModels:
 
 
 def _not_a_rehearsal(run_dir: Path) -> bool:
-    """Whether ``run_dir`` holds something a rehearsal (or another supplied-models run) did not write."""
+    """Whether ``run_dir`` holds a run that was not made with supplied models."""
     from pmfa.evaluation.manifest import MANIFEST_FILE, read_manifest
 
     if not run_dir.exists():
@@ -216,7 +181,7 @@ def _not_a_rehearsal(run_dir: Path) -> bool:
 
 
 def _problems(run_dir: Path, manifest: RunManifest, metrics: dict[str, Any]) -> list[str]:
-    """What stops this rehearsal from passing: each entry is one thing that was not decided as it should be."""
+    """What stops this rehearsal from passing, one entry per problem."""
     from pmfa.evaluation.backtest import FORECASTS_FILE
 
     problems: list[str] = []
@@ -253,11 +218,7 @@ def _problems(run_dir: Path, manifest: RunManifest, metrics: dict[str, Any]) -> 
 
 
 def _calibration_examples(run_dir: Path, models: ScriptedModels) -> tuple[int, int]:
-    """Scoring-pass pipeline episodes whose critic got calibration examples, of those it scored.
-
-    The scoring pass settles before each scoring point, so once an earlier
-    event has resolved, a later point's critic is given its outcomes.
-    """
+    """Scoring-pass pipeline episodes whose critic got calibration examples, of those it scored."""
     from pmfa.evaluation.backtest import EPISODES_FILE
 
     lines = (run_dir / EPISODES_FILE).read_text(encoding="utf-8").splitlines()
@@ -273,11 +234,7 @@ def _calibration_examples(run_dir: Path, models: ScriptedModels) -> tuple[int, i
 
 
 def rehearse(config: Config, run_dir: Path, *, save_examples: int = 6) -> tuple[bool, list[str]]:
-    """Run the rehearsal into ``run_dir``. Returns whether it passed and the summary lines.
-
-    Raises ``ValueError`` when ``run_dir`` holds a run a rehearsal did not make:
-    the directory is replaced, and a paid run must never be the one replaced.
-    """
+    """Run the rehearsal into ``run_dir``."""
     from pmfa.evaluation.backtest import run_backtest
     from pmfa.evaluation.manifest import write_manifest
     from pmfa.evaluation.report import build_report

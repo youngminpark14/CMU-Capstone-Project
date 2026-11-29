@@ -1,11 +1,4 @@
-"""The levels of the scenario tree: scheduled events between the as-of time and the close.
-
-Each level is one scheduled event the generator makes a claim about. Up to
-``max_depth - 1`` of the nearest calendar entries strictly between the as-of
-time and the event's close come first; the last level is always the event's own
-resolution. An event that closes within ``fast_path_within_minutes`` gets the
-fast path: the resolution level alone, generated and scored on the fast-path slot.
-"""
+"""The levels of the scenario tree: scheduled events between the as-of time and the close."""
 
 from __future__ import annotations
 

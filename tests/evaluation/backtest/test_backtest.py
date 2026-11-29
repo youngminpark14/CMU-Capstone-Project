@@ -73,7 +73,7 @@ def test_trading_pass_carries_holdings_and_settles_them(full_run: FullRun) -> No
     store = SqliteStore(full_run.run_dir / "work" / "trading.sqlite")
     settled = {t for t, _, _ in store.list_settlements()}
     assert f"{FED}-H0" in settled
-    # The bankroll carried forward: the equity series starts at the bankroll and ends above it.
+    # The equity series starts at the bankroll.
     equity = store.equity_series()
     assert equity[0][1] == full_run.config.execution.notional_bankroll
     metrics = json.loads((full_run.run_dir / "metrics.json").read_text())
@@ -121,9 +121,7 @@ def test_each_pruning_audit_is_counted_once_across_the_resolves(full_run: FullRu
 def test_each_pass_starts_with_the_bankroll_at_the_windows_start(
     full_run: FullRun, store_name: str
 ) -> None:
-    """The daily loss stop and the drawdown halt measure from the equity points. Each pass
-    writes the first one before any order, so the stops measure from the bankroll and the
-    first trade's spread and fee count against them."""
+    """Each pass's equity series starts with the bankroll before its first order."""
     from pmfa.evaluation.schedule import window_start_time
 
     store = SqliteStore(full_run.run_dir / "work" / store_name)
@@ -144,7 +142,7 @@ def test_the_report_says_what_the_scoring_passs_rows_mean_only_when_it_has_some(
     text = build_report(full_run.run_dir).read_text(encoding="utf-8")
     tiers = text.split("## Routing tiers", 1)[1].split("\n## ", 1)[0]
     assert SCORING_PASS_NOTE in tiers
-    # A market-only run has no pipeline episode in either pass, so there is nothing to explain.
+    # A market-only run has no pipeline episode in either pass.
     run_backtest(data_config, run_dir=tmp_path / "market", systems=["market"])
     assert SCORING_PASS_NOTE not in build_report(tmp_path / "market").read_text(encoding="utf-8")
 
@@ -178,8 +176,7 @@ def test_every_saved_trace_replays_offline_to_its_expected_record(full_run: Full
         result = replay(full_run.run_dir / relative)
         assert check(result) == [], relative
         assert status == "replays and matches", relative
-        # The expected record is the episode at its exit: the resolver's later
-        # observation is not part of what a replay can reproduce.
+        # The expected record is the episode at its exit, without the resolver's observation.
         expected = EpisodeRecord.model_validate_json(
             (full_run.run_dir / relative / "expected" / "episode.json").read_text()
         )
@@ -190,13 +187,7 @@ def test_every_saved_trace_replays_offline_to_its_expected_record(full_run: Full
 def test_a_second_run_asks_every_model_the_same_questions(
     full_run: FullRun, tmp_path: Path
 ) -> None:
-    """A rerun is answered from the response cache only if every question repeats.
-
-    This checks the property on the tiny world, calibration examples included.
-    The defect the first paid runs showed (tied ledger rows coming back in a
-    different order) needs more tied rows than this world has; its own test is
-    in tests/knowledge/test_retriever.py.
-    """
+    """A rerun asks every model the same questions as the first run."""
     from pmfa.records.roles import RoleTask
 
     again = scripted(full_run.config)
@@ -215,7 +206,7 @@ def test_manifest_records_what_produced_the_numbers(full_run: FullRun) -> None:
     assert m.plan.scoring_points == 6 and m.plan.triggers == 3
     assert m.seed == full_run.config.evaluation.seed
     assert m.config["state"]["transport"] == "direct"
-    # Forced off in a backtest, whatever the configuration says (it says "default" here).
+    # A backtest forces the refusal fallback off; the configuration here says "default".
     assert full_run.config.models.refusal_fallback == "default"
     assert m.config["models"]["refusal_fallback"] == "off"
     assert m.snapshot_manifest["counts"]["events"] == 2
@@ -267,8 +258,7 @@ def test_canary_in_a_retrieval_result_aborts_the_run(
         )
     aborted = read_manifest(run_dir)
     assert aborted.status == "aborted"
-    # The prompt-only call made before the leak is on record: an aborted run's report must
-    # not say that nothing was spent.
+    # The prompt-only call made before the leak is on record.
     assert aborted.usage.calls == 1
     # An aborted run writes no metrics.json; its report still renders and says why it stopped.
     from pmfa.evaluation.report import build_report
@@ -283,7 +273,7 @@ def test_canary_in_a_retrieval_result_aborts_the_run(
 
 
 def _plant_the_canary(data_config: Config, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Make every evidence search return the canary as well, as a broken as-of filter would."""
+    """Make every evidence search also return the canary."""
     from pmfa.knowledge.retriever import ChromaKnowledge
     from pmfa.world.backtest import BacktestData
 
@@ -317,9 +307,7 @@ def test_leakage_is_an_as_of_violation() -> None:
 def test_canary_in_a_pipeline_retrieval_aborts_the_run(
     data_config: Config, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    # The pipeline turns most project errors into an episode's exit `error`; a leak must
-    # not become one. The scan of finished episodes is switched off, so only the tripwire
-    # inside retrieval, raised in the pipeline's own node, can abort the run.
+    # With the scan of finished episodes off, only the tripwire inside retrieval can abort.
     _plant_the_canary(data_config, monkeypatch)
     scanned: list[str] = []
 
@@ -528,7 +516,7 @@ def test_a_dry_run_report_points_at_no_missing_file_and_claims_no_score(
 def test_the_report_of_a_run_that_never_finished_does_not_say_what_it_spent(
     data_config: Config, tmp_path: Path
 ) -> None:
-    """Its manifest was written before any call, so the usage in it is not what was spent."""
+    """A run left at status running reports its spending as not recorded."""
     from pmfa.evaluation.manifest import write_manifest
     from pmfa.evaluation.report import build_report
 
@@ -546,8 +534,7 @@ def test_the_report_of_a_run_that_never_finished_does_not_say_what_it_spent(
 def test_worst_case_charges_for_failed_calls_are_reported_apart_from_spending(
     data_config: Config, tmp_path: Path
 ) -> None:
-    """Every call fails in the API client, so nothing reported a cost: what the meter holds
-    is worst-case charges against the cap, and the manifest and the report say so."""
+    """Worst-case charges for calls that all failed are reported apart from spending."""
     from decimal import Decimal
 
     from pmfa.evaluation.report import build_report
@@ -613,7 +600,7 @@ def test_a_run_with_no_scoring_pass_does_not_call_itself_a_pilot_of_zero_events(
 def test_the_trigger_whose_episode_reached_the_cap_counts_as_run(
     data_config: Config, tmp_path: Path
 ) -> None:
-    """Its episode ran and ended error, so the report's counts agree with its Exits table."""
+    """The trigger whose episode hit the cap and ended in error counts as run."""
     from pmfa.evaluation.report import build_report
 
     run_dir = tmp_path / "runs" / "capped-trading"

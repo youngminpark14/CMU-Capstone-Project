@@ -1,19 +1,4 @@
-"""Code checks that run on every scenario before the critic sees it.
-
-A scenario that fails any check is deleted, and every check's result is kept on
-the node so the trace shows why:
-
-- **rules**: it bears on the event as written. At the resolution level it must
-  assert outcomes that exist in the outcome space (categorical: a non-empty list
-  of valid option ids; ladder: at least one finite bound, and ``value_low <
-  value_high`` when both are given). At earlier levels it must not assert
-  resolution outcomes at all.
-- **calendar**: the level's scheduled event falls after the as-of time and no
-  later than the event's close.
-- **evidence**: it cites at least one passage, and every cited passage was
-  supplied to the episode, was published at or before the as-of time, and
-  belongs to a counted origin.
-"""
+"""Code checks that run on every scenario before the critic sees it."""
 
 from __future__ import annotations
 
@@ -99,7 +84,7 @@ def run_checks(
     as_of: datetime,
     closes_at: datetime,
 ) -> list[CheckResult]:
-    """All three checks, in a fixed order. The node passes only if every one passes."""
+    """All three checks, in a fixed order."""
     return [
         rules_check(node, level, space),
         calendar_check(level, as_of, closes_at),

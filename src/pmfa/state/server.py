@@ -1,12 +1,4 @@
-"""The MCP state server: the state service's operations as MCP tools.
-
-Every tool is one ``StateService`` method of the same name, with the same
-arguments and a structured result. Read tools carry the read-only annotation.
-Two resources let any MCP client browse episodes: ``episode://{episode_id}``
-and ``episode://{episode_id}/trace``.
-
-The same code runs on both MCP SDK lines; what differs lives in ``mcp_compat``.
-"""
+"""The MCP state server: the state service's operations as MCP tools."""
 
 from __future__ import annotations
 
@@ -33,13 +25,13 @@ INSTRUCTIONS = (
 )
 
 _SHOWN_ERRORS = (PmfaError, ValueError, LookupError)
-"""Failures a caller can act on. Their class name and message reach the caller."""
+"""Failures a caller can act on."""
 
 _TRACE = TypeAdapter(list[TraceStep])
 
 
 def error_message(exc: BaseException) -> str:
-    """The text a tool error carries: ``[ClassName] message``, which the client maps back."""
+    """The text a tool error carries: ``[ClassName] message``."""
     return f"[{type(exc).__name__}] {exc}"
 
 
@@ -61,17 +53,12 @@ def _as_tool(method: Callable[..., Any], tool_error: type[Exception]) -> Callabl
         except _SHOWN_ERRORS as exc:
             raise tool_error(error_message(exc)) from exc
 
-    # The SDKs build the argument and output schemas from this signature.
     tool.__signature__ = inspect.signature(method, eval_str=True)  # type: ignore[attr-defined]
     return tool
 
 
 def build_server(service: StateService) -> Any:
-    """An MCP server (``MCPServer`` on SDK 2.x, ``FastMCP`` on 1.x) over ``service``.
-
-    A factory, not a module-level object, so each test, the controller, and the
-    stdio entry point hand in their own service and database.
-    """
+    """An MCP server (``MCPServer`` on SDK 2.x, ``FastMCP`` on 1.x) over ``service``."""
     server = mcp_compat.new_server(SERVER_NAME, instructions=INSTRUCTIONS, version=SERVER_VERSION)
     tool_error = mcp_compat.tool_error_class()
     for name in WRITE_OPERATIONS + READ_OPERATIONS:

@@ -11,7 +11,7 @@ from pmfa.records.market import Side
 
 
 class SizingSummary(Record):
-    """What sizing would do for a given forecast. The search uses it for the protected slot."""
+    """What sizing would do for a given forecast."""
 
     market_ticker: str | None = None
     side: Side | None = None
@@ -24,10 +24,7 @@ class SizingSummary(Record):
 
 
 class Proposal(Record):
-    """A sized order intent: buy ``contracts`` of ``side`` at no more than ``limit_price``.
-
-    Selling is expressed as buying the other side; the exchange nets the two.
-    """
+    """A sized order intent: buy ``contracts`` of ``side`` at no more than ``limit_price``."""
 
     proposal_id: str
     episode_id: str
@@ -71,7 +68,7 @@ class GateCheck(Record):
 
 
 class GateResult(Record):
-    """The gate approves or rejects. It never carries, and so never modifies, an order."""
+    """The gate approves or rejects."""
 
     approved: bool
     reasons: list[str] = []
@@ -98,7 +95,7 @@ class ReviewPolicy(StrEnum):
     """What happens to a proposal that needs a human."""
 
     PAUSE = "pause"  # persist it and wait for the review command
-    FILL_TAGGED = "fill_tagged"  # no human present (backtests): fill it and tag the tier
+    FILL_TAGGED = "fill_tagged"  # no human present: fill it and tag the tier
 
 
 class ReviewDecision(StrEnum):
@@ -148,7 +145,7 @@ class Review(Record):
     proposal_id: str
     decision: ReviewDecision
     contracts: int | None = None
-    """The new size, for a resize. It may only shrink the proposal."""
+    """The new size, for a resize."""
     reason_code: ReasonCode | None = None
     note: str = ""
     reviewer: str = "human"
@@ -171,7 +168,7 @@ class OrderIntent(Record):
     """An immediate-or-cancel limit order to buy ``contracts`` of ``side``."""
 
     client_order_id: str
-    """Deterministic, so a retry cannot double an order."""
+    """A deterministic id: a retry of the same intent sends the same id."""
     episode_id: str
     proposal_id: str
     market_ticker: str
@@ -212,11 +209,7 @@ class OrderResult(Record):
     error: str = ""
     placed_at: UtcTime
     outcome_at: UtcTime | None = None
-    """When the order's outcome (its fills, or that it did not fill) was known.
-
-    Set only when that is later than ``placed_at``: a backtest order is priced
-    from a candle after it was sent, and nothing may count its outcome before then.
-    """
+    """When the order's outcome (its fills, or that it did not fill) was known."""
 
     @property
     def filled_contracts(self) -> Count:

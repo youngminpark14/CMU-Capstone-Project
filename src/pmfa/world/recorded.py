@@ -1,40 +1,4 @@
-"""The recorded world: one JSON file that holds everything an episode can see.
-
-Replay, the examples, and the episode tests run on it. A ``RecordedWorldFile``
-is both the record and the on-disk format, and is kept small enough to read:
-the trigger (whose ``at`` is the as-of time), the series and events with their
-markets and quotes as of the trigger, the order books at the trigger, the books
-the pipeline reads at execution time and, when they differ, the books orders
-filled against, the documents and calendar, the starting state of the store,
-configuration overrides, and an optional scripted human review.
-
-The starting state is what the episode's decisions read from the store, as of
-the as-of time and with nothing dated later: the stage and halt flag; the
-ledger entries resolved by then (the ones calibration, the critic's examples
-and the calibration stop read); the prior orders whose outcome was known by
-then, in the order they were sent, each with its fills up to then; the
-settlements and the equity points dated at or before it; the bankroll; the
-critic rejections stored for the events the episode forecast; and, for an
-event forecast before, the time of its latest forecast (a price-move trigger
-reads it). A world built from the file answers ``balance()``, ``positions()``,
-the risk state, and the daily loss, drawdown, fill-failure and calibration
-stops as the recorded world did at that time. The source-change stops are not
-carried: the file holds neither the prior episodes nor the content hashes the
-store remembered for their documents, so those stops cannot hold in a built
-world.
-
-The ports built from it obey the as-of rule inside each call:
-
-- ``RecordedExchange`` answers as of its clock: no event or strike that opens
-  later, no result that settles later, no candle that ends later.
-- ``RecordedEvidence`` never returns a document published after ``as_of``.
-- The built world's ``Knowledge`` indexes every document, including those
-  dated after the trigger: the as-of filter inside retrieval, not omission,
-  must keep them out, and the tests check that it does.
-- A file written by ``pmfa.world.recording.Recording`` holds only what its
-  episode read, so it also carries the episode's ``Knowledge`` calls with their
-  results, and ``RecordedKnowledge`` serves them back in order instead.
-"""
+"""The recorded world: one JSON file that holds everything an episode can see."""
 
 from __future__ import annotations
 
@@ -89,17 +53,11 @@ if TYPE_CHECKING:
     from pmfa.state.store import SqliteStore
 
 PRIOR_EPISODE = "recorded-prior"
-"""Episode id of the prior critic rejections and forecasts a recorded world's store starts with."""
+"""Episode id of the prior rejections and forecasts a recorded world's store starts with."""
 
 
 class ScriptedReview(Record):
-    """A human review recorded with the world: what the human decides, and when.
-
-    The proposal id and decision time are only known once the episode pauses,
-    so the file holds the decision alone; ``review_for`` makes the ``Review``.
-    A review that arrives after the proposal's expiry is how a fixture
-    expresses an expired proposal.
-    """
+    """A human review recorded with the world: what the human decides, and when."""
 
     decision: ReviewDecision
     contracts: int | None = None
@@ -122,7 +80,7 @@ class ScriptedReview(Record):
 
 
 class RecordedSettlement(Record):
-    """A market that settled at or before the as-of time, so the paper account pays it out."""
+    """A market that settled at or before the as-of time."""
 
     market_ticker: str
     result: Side
@@ -130,7 +88,7 @@ class RecordedSettlement(Record):
 
 
 class RecordedRejection(Record):
-    """A critic rejection stored for an event before the episode; the forecaster is shown it."""
+    """A critic rejection stored for an event before the episode."""
 
     event_ticker: str
     claim: str
@@ -138,7 +96,7 @@ class RecordedRejection(Record):
 
 
 class RecordedEquityPoint(Record):
-    """An equity point at or before the as-of time, as the daily loss stop and drawdown halt read it."""
+    """An equity point at or before the as-of time."""
 
     at: UtcTime
     equity: Dollars
@@ -150,16 +108,11 @@ KnowledgeMethod = Literal[
 
 
 class RecordedKnowledgeCall(Record):
-    """One ``Knowledge`` call an episode made, with its arguments and what came back.
-
-    A recorded file holds only the documents an episode touched, so an index
-    rebuilt from them would not rank passages the way the full corpus did.
-    Replaying the calls themselves keeps retrieval exact.
-    """
+    """One ``Knowledge`` call an episode made, with its arguments and what came back."""
 
     method: KnowledgeMethod
     arguments: dict[str, Any]
-    """Plain JSON (see ``knowledge_arguments``): times as ISO strings, passages by id."""
+    """Plain JSON: times as ISO strings, passages by id."""
     results: list[dict[str, Any]]
     """The returned records as plain JSON."""
 
@@ -175,15 +128,11 @@ class RecordedWorldFile(Record):
     events: list[Event]
     """Events with their markets and quotes as of the trigger."""
     order_books: dict[str, OrderBook] = {}
-    """The book per market at the trigger. A market without one gets a book
-    synthesized from its quote (one level per side)."""
+    """The book per market at the trigger."""
     execution_books: dict[str, OrderBook] = {}
-    """What an order meets at execution time, per market. Absent: the trigger-time book.
-    This is how a fixture says "the price moved before execution"."""
+    """What an order meets at execution time, per market."""
     fill_books: dict[str, OrderBook] = {}
-    """What an order actually fills against, per market, when that differs from the execution
-    book (a backtest fills against the candle after the as-of time plus the latency, which the
-    decision never sees). Absent: the execution book."""
+    """What an order fills against, per market, when that differs from the execution book."""
     liquidity: dict[str, dict[Side, Dollars]] = {}
     """Overrides for ``liquidity_dollars`` per market and side."""
     candles: dict[str, list[Candle]] = {}
@@ -191,23 +140,17 @@ class RecordedWorldFile(Record):
     documents: list[Document] = []
     scheduled_events: list[ScheduledEvent] = []
     ledger: list[LedgerEntry] = []
-    """Prior ledger entries; the resolved ones are indexed for the critic. A recording keeps
-    only those resolved at or before the as-of time, the ones a decision can read."""
+    """Prior ledger entries; the resolved ones are indexed for the critic."""
     orders: list[OrderResult] = []
-    """Prior orders whose outcome was known at the as-of time, in the order they were sent, each
-    with its fills. They give the holdings the world starts with and the order outcomes the
-    fill-failure stop counts. A recording writes these."""
+    """Prior orders with outcomes known at the as-of time, oldest first, each with its fills."""
     settlements: list[RecordedSettlement] = []
-    """Prior settlements at or before the as-of time, so a settled holding is paid out and closed."""
+    """Prior settlements at or before the as-of time."""
     equity: list[RecordedEquityPoint] = []
-    """Equity points at or before the as-of time, for the daily loss stop and the drawdown halt.
-    Empty: the built world gets one point at the trigger time, the account marked then."""
+    """Equity points at or before the as-of time."""
     rejections: list[RecordedRejection] = []
-    """Critic rejections stored before the episode for the events it forecast, in the order they
-    were made. The forecaster is shown them, so it does not propose the same claims again."""
+    """Critic rejections stored before the episode for the events it forecast, oldest first."""
     forecast_times: dict[str, UtcTime] = {}
-    """Per event forecast before the episode, the as-of time of its latest pipeline forecast. A
-    price-move trigger looks for evidence published after it."""
+    """Per event forecast before the episode, the as-of time of its latest pipeline forecast."""
     bankroll: Dollars | None = None
     """The paper bankroll; ``config.execution.notional_bankroll`` when absent."""
     stage: Stage
@@ -216,11 +159,9 @@ class RecordedWorldFile(Record):
     """Merged into the default configuration, section by section."""
     review: ScriptedReview | None = None
     mode: RunMode | None = None
-    """The run mode the episode was recorded in. Replay runs in it, so the episode id and any
-    mode-dependent rule match the recording. ``None``: replay mode."""
+    """The run mode the episode was recorded in."""
     knowledge_calls: list[RecordedKnowledgeCall] = []
-    """Recorded ``Knowledge`` calls, served back in order by ``RecordedKnowledge``.
-    Empty: the built world indexes ``documents``, ``events`` and ``ledger`` instead."""
+    """Recorded ``Knowledge`` calls, served back in order by ``RecordedKnowledge``."""
 
     @property
     def as_of(self) -> datetime:
@@ -235,11 +176,7 @@ def load_recorded_world(path: str | Path) -> RecordedWorldFile:
 
 
 def save_recorded_world(file: RecordedWorldFile, path: str | Path) -> Path:
-    """Write the file as indented JSON with defaults left out, so it stays short and diffable.
-
-    An empty ``orders``, ``settlements`` or ``equity`` is a default too, so a file without
-    them is written exactly as before those fields existed.
-    """
+    """Write the file as indented JSON with defaults left out."""
     data = file.model_dump(mode="json", exclude_defaults=True)
     target = Path(path)
     target.parent.mkdir(parents=True, exist_ok=True)
@@ -282,12 +219,7 @@ def _find_market(file: RecordedWorldFile, ticker: str) -> Market:
 
 
 class RecordedBooks:
-    """The books of execution time.
-
-    ``book`` is what the pipeline reads before sending: the recorded execution
-    book, else the trigger's. ``fill_book`` is what an order fills against: the
-    recorded fill book, else ``book``.
-    """
+    """The books of execution time."""
 
     def __init__(self, file: RecordedWorldFile) -> None:
         self.file = file
@@ -346,7 +278,7 @@ class RecordedExchange:
 
     def get_market(self, ticker: str) -> Market:
         market = _find_market(self.file, ticker)
-        for listed in self.get_event(market.event_ticker).markets:  # raises if not open yet
+        for listed in self.get_event(market.event_ticker).markets:
             if listed.ticker == ticker:
                 return listed
         raise NotFound(f"recorded market {ticker!r} has not opened as of {self.clock.now()}")
@@ -369,7 +301,7 @@ class RecordedExchange:
         )
 
     def liquidity_dollars(self, ticker: str, side: Side) -> Decimal:
-        self.get_market(ticker)  # raises NotFound for a market not open by the clock's time
+        self.get_market(ticker)
         override = self.file.liquidity.get(ticker, {}).get(side)
         if override is not None:
             return override
@@ -396,7 +328,7 @@ class RecordedExchange:
 
 
 class RecordedEvidence:
-    """The ``Evidence`` port over a recorded file. The as-of rule is applied in every call."""
+    """The ``Evidence`` port over a recorded file."""
 
     def __init__(self, file: RecordedWorldFile) -> None:
         self.file = file
@@ -429,11 +361,7 @@ class RecordedEvidence:
 
 
 class RecordedKnowledgeMiss(PmfaError):
-    """Replay made a ``Knowledge`` call that was not recorded, or with different arguments.
-
-    Like a cassette miss, it means the replay is no longer faithful, so it stops
-    the episode instead of returning something made up.
-    """
+    """Replay made a ``Knowledge`` call that was not recorded, or with different arguments."""
 
 
 KNOWLEDGE_RESULTS: dict[str, type[Record]] = {
@@ -455,11 +383,7 @@ def _plain(value: Any) -> Any:
 
 
 def knowledge_arguments(method: str, **arguments: Any) -> dict[str, Any]:
-    """A ``Knowledge`` call's arguments as plain JSON, the form they are recorded and compared in.
-
-    ``origins`` takes passages; they are recorded by id, since the passages
-    themselves are already in the recorded search results.
-    """
+    """A ``Knowledge`` call's arguments as plain JSON, as they are recorded and compared."""
     if method == "origins":
         passages = arguments.pop("passages")
         arguments = {"passage_ids": [p.passage_id for p in passages], **arguments}
@@ -467,12 +391,7 @@ def knowledge_arguments(method: str, **arguments: Any) -> dict[str, Any]:
 
 
 class RecordedKnowledge:
-    """The ``Knowledge`` port answered from recorded calls, in the order they were made.
-
-    Each call must match the next recorded one: the same method and the same
-    arguments. Anything else raises ``RecordedKnowledgeMiss`` naming the first
-    difference. The as-of rule was applied when the calls were recorded.
-    """
+    """The ``Knowledge`` port answered from recorded calls, in the order they were made."""
 
     def __init__(self, calls: list[RecordedKnowledgeCall]) -> None:
         self.calls = list(calls)
@@ -548,13 +467,13 @@ class RecordedKnowledge:
 
 @dataclass(frozen=True)
 class RecordedWorld(World):
-    """A ``World`` built from a recorded file. ``clock`` is a ``SimClock`` tests can advance."""
+    """A ``World`` built from a recorded file."""
 
     file: RecordedWorldFile
 
 
 def _seeded_store(file: RecordedWorldFile) -> SqliteStore:
-    """A fresh in-memory store holding the file's starting state (see ``build_recorded_world``)."""
+    """A fresh in-memory store holding the file's starting state."""
     from pmfa.state.store import MEMORY, SqliteStore
 
     at = file.as_of
@@ -616,19 +535,7 @@ def build_recorded_world(
     review_policy: ReviewPolicy,
     mode: RunMode = RunMode.REPLAY,
 ) -> RecordedWorld:
-    """Every port from one recorded file, with a fresh in-memory store and index.
-
-    The store is seeded with the stage, the halt flag, the prior ledger entries,
-    the prior orders (in the file's order), the settlements, the equity points,
-    the critic rejections and a stand-in forecast per entry of ``forecast_times``.
-    Only when the file gives no equity point does it get one at the trigger time,
-    the account marked then.
-
-    The knowledge index holds every document (future ones included: retrieval's
-    as-of filter must keep them out), every event, and the resolved ledger
-    entries, embedded with the deterministic hashing embedder. A file with
-    recorded knowledge calls gets ``RecordedKnowledge`` instead, and no index.
-    """
+    """Every port from one recorded file, with a fresh in-memory store and index."""
     config = recorded_config(file)
     clock = SimClock(file.as_of)
     at = file.as_of

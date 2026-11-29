@@ -1,33 +1,4 @@
-"""Build the committed sample episodes under ``examples/episodes/``.
-
-Run it after a change to the pipeline: ``uv run --no-sync python scripts/build_examples.py``.
-
-Every example here is a HAND-MADE FIXTURE WITH HAND-WRITTEN MODEL RECORDS. No
-Claude API key existed where they were built, so every Monitor, Researcher,
-Generator and Critic answer below is fixed text written in advance, with an AI
-coding assistant (Claude Code), as the rest of this repository was. They exist
-to show the pipeline working end to end; they are not the output of the
-pipeline's roles and not evidence of skill. The outcome of every real event was
-known to the author when the records were written; the records follow the
-documents in each file, not the outcome.
-
-For each example the script
-
-1. builds a source world: real Kalshi quotes from ``data/snapshot`` and real
-   Federal Reserve and BLS text from ``data/corpus`` (both git-ignored; build
-   them with ``pmfa data build``), or, for the synthetic example, invented news;
-2. runs the episode with ``ScriptedModels`` answering from the records below,
-   through ``Recording``, so ``world.json`` holds exactly what the episode read
-   and ``cassette.json`` holds the hand-written answers;
-3. replays the saved files offline with ``CassettePlayer`` and writes what the
-   replay produced to ``expected/``, after checking that it decided the same
-   thing as the scripted run.
-
-Without ``data/`` the committed ``world.json`` files serve as the source worlds
-(a recorded world replays exactly what it recorded), so the examples can be
-rebuilt after a code change anywhere. ``--from data`` or ``--from committed``
-forces one; the default uses ``data/`` when it is there.
-"""
+"""Build the committed sample episodes under ``examples/episodes/``."""
 
 from __future__ import annotations
 
@@ -70,30 +41,12 @@ from pmfa.world.recorded import (
     load_recorded_world,
     recorded_config,
 )
-from pmfa.world.recording import README_FILE, WORLD_FILE, Recording, save_example
+from pmfa.world.recording import WORLD_FILE, Recording, save_example
 
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "examples" / "episodes"
 SNAPSHOT = ROOT / "data" / "snapshot" / "snapshot.sqlite"
 CORPUS = ROOT / "data" / "corpus"
-
-FED_CREDIT = (
-    "Federal Reserve text is in the public domain; source: Board of Governors of the "
-    "Federal Reserve System"
-)
-BLS_CREDIT = "BLS text is in the public domain; source: U.S. Bureau of Labor Statistics"
-BOOK_NOTE = (
-    "Quotes are the real Kalshi bid and ask at the as-of time from the snapshot. The snapshot "
-    "has no depth data, so each order book is one level per side synthesised from one-minute "
-    "candles (size: a share of the trailing hour's volume), and liquidity is a candle-volume "
-    "proxy; the simulated fill meets that same book."
-)
-HAND_MADE = (
-    "**Provenance: hand-made fixture with hand-written model records.** Every model answer in "
-    "`cassette.json` is fixed text written in advance, with an AI coding assistant (see "
-    "`scripts/build_examples.py`); none is the output of the pipeline's roles, and nothing here "
-    "is evidence of forecasting skill."
-)
 
 
 # --------------------------------------------------------------------------- hand-written records
@@ -152,12 +105,7 @@ def keep(ids: list[str], dropped: dict[str, str], rationale: str) -> PassageSele
 
 @dataclass
 class Records:
-    """One example's hand-written model answers.
-
-    ``thoughts`` is keyed by (level id, parent claim), ``None`` at the first
-    level; ``scores`` by claim. A question the records do not answer is an
-    authoring error and stops the build.
-    """
+    """One example's hand-written model answers."""
 
     match: MatchDecision
     plan: QueryPlan
@@ -227,11 +175,7 @@ def real_world(
     config_overrides: dict | None = None,
     calendar: bool = True,
 ) -> RecordedWorldFile:
-    """A source world from the snapshot and the corpus: one event's real quotes at ``at``.
-
-    The corpus documents and calendar go in whole (unless ``documents`` replaces
-    them); the recording keeps only what the episode reads.
-    """
+    """A source world from the snapshot and the corpus: one event's real quotes at ``at``."""
     from pmfa.world.clocks import SimClock
     from pmfa.world.evidence.corpus import CorpusStore
     from pmfa.world.snapshot.reader import SnapshotExchange
@@ -275,10 +219,8 @@ class Example:
     expect_exit: Exit
     records: Records
     source: Callable[[], RecordedWorldFile]
-    readme: Callable[[EpisodeRecord], str]
     recorded: bool = True
-    """Run through ``Recording`` (world.json holds what was read, with the knowledge calls),
-    or directly (world.json is the source world itself, indexed again on replay)."""
+    """Whether to run through ``Recording``; if not, world.json is the source world itself."""
 
 
 OCT = "KXFEDDECISION-26OCT"
@@ -661,147 +603,6 @@ def syndicated_records() -> Records:
     )
 
 
-# --------------------------------------------------------------------------- readmes
-
-
-def unwrap(text: str) -> str:
-    """One line per paragraph and per bullet, so a README stays a handful of lines."""
-    out: list[str] = []
-    for block in text.strip().split("\n\n"):
-        items: list[str] = []
-        for line in block.splitlines():
-            if line.startswith(("- ", "# ")) or not items:
-                items.append(line.strip())
-            else:
-                items[-1] += " " + line.strip()
-        out.append("\n".join(items))
-    return "\n\n".join(out) + "\n"
-
-
-def _trade(record: EpisodeRecord) -> str:
-    p = record.proposal
-    if p is None:
-        return "no proposal"
-    filled = sum((o.filled_contracts for o in record.orders), 0)
-    return (
-        f"buy {p.contracts} {p.side.value.upper()} on `{p.market_ticker}` at no more than "
-        f"${p.limit_price} ({filled} filled)"
-    )
-
-
-def readme_hawkish(record: EpisodeRecord) -> str:
-    return f"""# fed-minutes-hawkish
-
-{HAND_MADE}
-
-The spec's 3.1 example: hawkish Fed minutes lead to a small NO position. The minutes of the
-September 15-16, 2026 FOMC meeting ("most participants assessed that another increase in the
-target range ... would likely be appropriate by year end") trigger an episode on the October
-2026 Fed decision. The hand-written forecast puts a 25 bp October hike above the market's
-price, and the proposal is to {_trade(record)}: NO on "Fed maintains rate". The trade is
-approve-tier, so the episode pauses; a scripted reviewer approves it after 60 seconds.
-
-- Inputs: the real `{OCT}` event (all five markets) and quotes at {OCT_AT:%Y-%m-%d %H:%M} UTC, five
-  minutes after the minutes were published. {BOOK_NOTE}
-- Evidence: the real minutes (https://www.federalreserve.gov/monetarypolicy/fomcminutes20260916.htm),
-  the September 16 statement and a speech by Vice Chair Jefferson. {FED_CREDIT}.
-- Outcome: the author knew when writing the records that the Committee held in October (this NO
-  position lost); the records follow the minutes, not the outcome.
-"""
-
-
-def readme_phantom(record: EpisodeRecord) -> str:
-    return f"""# phantom-edge-no-trade
-
-{HAND_MADE}
-
-The spec's 2.1 case: the market already prices the news. The August 2026 CPI report (0.4
-percent in the month, 3.4 percent over the year) is hawkish for the September 15-16 Fed
-decision, and the hand-written forecast says so, but in the five minutes after the release the
-"Hike 25bps" market moved from about 0.59 to 0.815. The forecast is close to the new price, so no
-market has the 2-cent minimum edge after fees and shrinkage: exit `{record.exit.value if record.exit else "?"}`.
-
-- Inputs: the real `{SEP}` event (all five markets) and quotes at {CPI_AT:%Y-%m-%d %H:%M} UTC. {BOOK_NOTE}
-- Evidence: the real BLS release (https://www.bls.gov/news.release/archives/cpi_09112026.htm) and
-  the minutes of the July 28-29 FOMC meeting
-  (https://www.federalreserve.gov/monetarypolicy/fomcminutes20260729.htm), whose policy
-  action records three dissents for a hike. {BLS_CREDIT}. {FED_CREDIT}.
-- Outcome: the author knew when writing the records that the Committee raised the rate 25 bp in
-  September; the forecast stays below the market's own hike price, so it claims no foresight.
-"""
-
-
-def readme_resize(record: EpisodeRecord) -> str:
-    review = record.review
-    size = review.contracts if review is not None else "?"
-    return f"""# review-resize
-
-{HAND_MADE}
-
-Human review in the loop. The same real inputs as `fed-minutes-hawkish` (the September 2026
-FOMC minutes and the October Fed event's quotes) produce an approve-tier proposal, so the
-episode pauses with a review card (`expected/review_card.json`). The scripted reviewer resizes
-it to {size} contracts with reason code `size_too_large`; the gate runs again on the smaller
-order at the current book, and the smaller order executes: {_trade(record)}.
-
-- Inputs: the real `{OCT}` event and quotes at {OCT_AT:%Y-%m-%d %H:%M} UTC. {BOOK_NOTE}
-- Evidence: the real minutes (https://www.federalreserve.gov/monetarypolicy/fomcminutes20260916.htm).
-  {FED_CREDIT}.
-- The review is scripted in `world.json` (`review`): it arrives 90 seconds after the pause,
-  inside the ten-minute expiry.
-- Outcome: the author knew the October outcome (a hold) when writing the records.
-"""
-
-
-def readme_ladder(record: EpisodeRecord) -> str:
-    rows = ""
-    if record.forecast is not None:
-        rows = ", ".join(
-            f"{t.rsplit('-', 1)[1]} {p:.2f}"
-            for t, p in record.forecast.market_probabilities.items()
-        )
-    return f"""# cpi-ladder
-
-{HAND_MADE}
-
-One forecast, every strike. The August 2026 CPI report triggers an episode on the September
-2026 CPI ladder. The critic gives five quantiles of the 12-month CPI change for each of three
-scenarios; code turns them into a probability for every strike, so the ladder is monotone by
-construction ({rows}). The market's own mids at that moment are not monotone (the spreads
-are wide), and no strike has $500 resting near the touch, so nothing is traded: exit
-`{record.exit.value if record.exit else "?"}`.
-
-- Inputs: seven of the 21 real strikes of `{CPI_SEP}` (3.2% to 3.8%) and their quotes at
-  {CPI_AT:%Y-%m-%d %H:%M} UTC; the rest are left out to keep the file small. {BOOK_NOTE}
-- Evidence: the real BLS release (https://www.bls.gov/news.release/archives/cpi_09112026.htm).
-  {BLS_CREDIT}.
-- The tree is limited to one level (`forecast.max_depth = 1` in `config_overrides`) to keep the
-  hand-written records short.
-- Outcome: the author knew when writing the records that September CPI came in at 3.7 percent; the
-  forecast centres on August's 3.4 percent, as the release suggests, and puts little weight there.
-"""
-
-
-def readme_syndicated(record: EpisodeRecord) -> str:
-    return f"""# single-origin-syndicated
-
-{HAND_MADE}
-
-The origin rule. A news-triggered trade needs one primary origin or two independent secondary
-origins. Here one story from a made-up outlet, "Example Wire", is syndicated verbatim by two
-other made-up outlets; all three are in `world.json`, which (unlike the other examples) is the
-whole source world, re-indexed on replay. Retrieval merges the three copies into one passage,
-origin resolution traces it to one secondary origin, and the episode exits `{record.exit.value if record.exit else "?"}` before any
-forecast.
-
-- The news text, the outlets and their publish times are INVENTED for this fixture (the
-  `.example` domains are reserved and resolve nowhere). No real news text is copied.
-- The event is the real `{OCT}` with its real quotes at {SYNTH_AT:%Y-%m-%d %H:%M} UTC. {BOOK_NOTE}
-- Outcome: the author knew when writing the records that the Committee held in October; the
-  episode stops before any forecast, so the records make no claim about it.
-"""
-
-
 EXAMPLES: list[Example] = [
     Example(
         name="fed-minutes-hawkish",
@@ -814,7 +615,6 @@ EXAMPLES: list[Example] = [
         source=lambda: hawkish_minutes_world(
             EXAMPLES[0].description, ScriptedReview(decision=ReviewDecision.APPROVE)
         ),
-        readme=readme_hawkish,
     ),
     Example(
         name="phantom-edge-no-trade",
@@ -835,7 +635,6 @@ EXAMPLES: list[Example] = [
                 "minutes later.",
             ),
         ),
-        readme=readme_phantom,
     ),
     Example(
         name="review-resize",
@@ -855,7 +654,6 @@ EXAMPLES: list[Example] = [
                 after_seconds=90,
             ),
         ),
-        readme=readme_resize,
     ),
     Example(
         name="cpi-ladder",
@@ -878,7 +676,6 @@ EXAMPLES: list[Example] = [
             ),
             config_overrides={"forecast": {"max_depth": 1}},
         ),
-        readme=readme_ladder,
     ),
     Example(
         name="single-origin-syndicated",
@@ -898,7 +695,6 @@ EXAMPLES: list[Example] = [
             documents=synthetic_news(),
             calendar=False,
         ),
-        readme=readme_syndicated,
         recorded=False,
     ),
 ]
@@ -952,7 +748,6 @@ def build(example: Example, use_data: bool) -> ReplayResult:
     if decided(result.episode) != decided(run.episode):
         raise SystemExit(f"{example.name}: the replay decided differently from the scripted run")
     save_example(directory, file, cassette, result.episode, result.card)
-    (directory / README_FILE).write_text(unwrap(example.readme(result.episode)), encoding="utf-8")
     return result
 
 

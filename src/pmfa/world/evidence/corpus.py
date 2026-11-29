@@ -1,23 +1,4 @@
-"""The evidence corpus: a store on disk, the frozen Evidence adapter, and the one-command build.
-
-The corpus is rebuilt by one command (``build_corpus``) and never committed:
-``data/`` is ignored by git, and the pages in it are public-domain text that
-anyone can fetch again.
-
-On disk
--------
-A :class:`CorpusStore` is a directory with three files:
-
-- ``documents.jsonl``: one :class:`~pmfa.records.evidence.Document` per line;
-- ``events.jsonl``: the release calendar, one ``ScheduledEvent`` per line;
-- ``manifest.json``: when the corpus was built, the window it covers, the
-  document count per source, the content hash of every document, and the pages
-  that could not be fetched.
-
-Backtests read it through :class:`FrozenEvidence`, which applies the as-of rule
-inside each call: nothing published after ``as_of`` is ever returned, whatever
-the caller passes.
-"""
+"""The evidence corpus: a store on disk, the frozen Evidence adapter, and the one-command build."""
 
 from __future__ import annotations
 
@@ -54,7 +35,7 @@ class CorpusManifest(Record):
     content_hashes: dict[str, str] = {}
     """``doc_id`` to the SHA-256 of its text."""
     failures: list[str] = []
-    """Pages that could not be fetched, one line each. Empty on a clean build."""
+    """Pages that could not be fetched, one line each."""
     notes: list[str] = []
     """Where the calendar came from."""
 
@@ -115,7 +96,7 @@ class CorpusStore:
         return self._load().get(doc_id)
 
     def between(self, after: datetime | None, until: datetime) -> list[Document]:
-        """Documents with ``after < published_at <= until``, oldest first (``after=None``: no lower bound)."""
+        """Documents with ``after < published_at <= until``, oldest first; ``after`` may be None."""
         self._load()
         lo = 0 if after is None else bisect_right(self._times, after)
         hi = bisect_right(self._times, until)
@@ -133,7 +114,7 @@ class CorpusStore:
         return CorpusManifest.model_validate_json(self.manifest_path.read_text(encoding="utf-8"))
 
     def verify(self) -> list[str]:
-        """Doc ids whose text no longer matches the hash in the manifest or in the document."""
+        """Doc ids whose text does not match the hash in the manifest or in the document."""
         manifest = self.manifest()
         recorded = manifest.content_hashes if manifest else {}
         bad = []
@@ -152,7 +133,7 @@ class CorpusStore:
         events: Iterable[ScheduledEvent] = (),
         manifest: CorpusManifest,
     ) -> CorpusManifest:
-        """Replace the corpus. The manifest's counts and hashes are recomputed from ``documents``."""
+        """Replace the corpus."""
         docs = {d.doc_id: d for d in documents}
         ordered = sorted(docs.values(), key=lambda d: (d.published_at, d.doc_id))
         _atomic_write(self.documents_path, "".join(d.model_dump_json() + "\n" for d in ordered))
@@ -167,11 +148,7 @@ class CorpusStore:
         return self._write_manifest(manifest)
 
     def add(self, documents: Iterable[Document], *, now: datetime | None = None) -> list[Document]:
-        """Append documents whose ``doc_id`` is new; return those that were added.
-
-        A document already stored is left as it is: the live poller adds what
-        is new, it does not rewrite history. ``now`` extends the manifest's window end.
-        """
+        """Append documents whose ``doc_id`` is new; return those that were added."""
         existing = self._load()
         added = [d for d in documents if d.doc_id not in existing]
         added = list({d.doc_id: d for d in added}.values())
@@ -202,7 +179,7 @@ class CorpusStore:
 
 
 class FrozenEvidence:
-    """The Evidence port over a stored corpus. The as-of rule is applied inside every method."""
+    """The Evidence port over a stored corpus."""
 
     def __init__(self, store: CorpusStore, calendar: ReleaseCalendar | None = None) -> None:
         self._store = store
@@ -236,14 +213,7 @@ def build_corpus(
     store: CorpusStore | None = None,
     now: datetime | None = None,
 ) -> CorpusManifest:
-    """Fetch every followed source for ``start <= published_at <= end`` and write the corpus.
-
-    Federal Reserve documents come from the listings; BLS releases from manual
-    files in ``config.sources.manual_dir`` and, while BLS lets the client in,
-    from the site. A page that fails is listed in the manifest's ``failures``
-    and the build goes on. The store defaults to ``config.paths.corpus_dir()``.
-    ``now`` is the build time written to the manifest (the system clock if omitted).
-    """
+    """Fetch every followed source for ``start <= published_at <= end`` and write the corpus."""
     start, end = to_utc(start), to_utc(end)
     store = store or CorpusStore(config.paths.corpus_dir())
     sources = config.sources

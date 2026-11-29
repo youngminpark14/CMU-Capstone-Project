@@ -1,10 +1,4 @@
-"""The four roles and the evaluation baseline, each defined once, framework-neutral.
-
-A role is a name, a goal, and a backstory (which carries the rules every role
-follows). Each task a role performs has its own instructions: what to do and
-what each output field means. The CrewAI runner turns a role into a
-``crewai.Agent``; the direct runner renders the same text itself.
-"""
+"""The four roles and the evaluation baseline, each defined once, framework-neutral."""
 
 from __future__ import annotations
 

@@ -1,17 +1,4 @@
-"""Every configuration field is read by the code, so a knob in pmfa.toml always does something.
-
-A field that is declared, validated and written to ``pmfa.toml`` but read nowhere is worse than
-no field: a user edits it, ``pmfa config check`` passes, and nothing changes. This guard walks
-every leaf field of the ``Config`` tree, including the records inside lists and dicts such as
-``follow.series`` and ``models.slots``, and fails when its name is never read in ``src/pmfa``
-outside ``config.py``.
-
-"Read" means an attribute access by that name in Python code (``x.price_move_cents``), found by
-parsing the source, so a mention in a comment, a docstring or a string does not count. The check
-is by name, not by full path: an unrelated ``.seed`` elsewhere would satisfy
-``evaluation.seed``. That makes it a floor, not a proof, but it is enough to catch a knob that
-nothing touches at all, which is how dead fields appear.
-"""
+"""Checks that the code reads every configuration field."""
 
 from __future__ import annotations
 
@@ -26,8 +13,7 @@ from pmfa.config import Config, Section
 SRC = Path(__file__).resolve().parents[1] / "src" / "pmfa"
 CONFIG_MODULE = SRC / "config.py"
 
-# Fields that are legitimately never read by attribute name. Each entry needs a reason.
-# Empty today: every field is read by name somewhere.
+# Fields never read by attribute name, each mapped to the reason.
 ALLOWED_UNREAD: dict[str, str] = {}
 
 

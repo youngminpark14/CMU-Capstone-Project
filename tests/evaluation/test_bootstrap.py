@@ -15,11 +15,7 @@ from .factories import frow, trade
 
 
 def correlated_rows() -> list[ForecastRow]:
-    """Ten events of five markets each; the markets of an event resolve together.
-
-    The forecast is 0.7 everywhere, so a row's squared error is 0.09 when its
-    event went YES and 0.49 when it went NO, the same for all five markets.
-    """
+    """Ten events of five markets each; the markets of an event resolve together."""
     rows = []
     for e in range(10):
         outcome = e % 3 != 0
@@ -65,9 +61,7 @@ def test_resampling_events_is_wider_than_resampling_markets_when_markets_move_to
 
 
 def test_two_clusters_by_hand():
-    # Event A scores 0 (p=1, YES), event B scores 1 (p=1, NO), one row each.
-    # A resample of two events has mean 0 (AA, prob 1/4), 0.5 (AB or BA) or 1 (BB, prob 1/4),
-    # so the 2.5% and 97.5% percentiles are 0 and 1.
+    # A scores 0, B scores 1; resample means are 0, 0.5 or 1, so the 95% bounds are 0 and 1.
     rows = [frow(1.0, 0.5, True, event="A"), frow(1.0, 0.5, False, event="B")]
     interval = brier_interval(rows, seed=11)
     assert interval.estimate == pytest.approx(0.5)

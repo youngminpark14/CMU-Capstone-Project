@@ -1,10 +1,4 @@
-"""``pmfa replay`` marks each market price that is a last trade rather than a YES mid.
-
-The forecast table's price is the YES mid when the market's quote has two sides,
-and the last trade when one side is empty. A reader comparing strikes needs to
-know which is which, so the replay decides per row from the episode's recorded
-quote and marks the last trades.
-"""
+"""``pmfa replay`` marks each market price that is a last trade rather than a YES mid."""
 
 from __future__ import annotations
 

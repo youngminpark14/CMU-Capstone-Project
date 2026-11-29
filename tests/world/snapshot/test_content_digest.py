@@ -44,7 +44,7 @@ def test_the_same_rows_in_another_order_and_build_give_the_same_digest(
         manifest.model_copy(update={"built_at": BUILT + timedelta(days=1), "elapsed_seconds": 99.0})
     )
     ids = "SELECT ticker, id FROM markets ORDER BY ticker"
-    assert copy._query(ids) != store._query(ids)  # the surrogate ids differ
+    assert copy._query(ids) != store._query(ids)
     assert copy.manifest() != store.manifest()
     assert copy.content_sha256() == store.content_sha256()
     copy.close()
@@ -70,7 +70,7 @@ def test_an_interrupted_rebuild_leaves_no_stale_digest(config: Config, tmp_path:
     assert store.event_tickers() == [JUL, AUG]
     assert store.content_sha256() != first.content_sha256
     left = store.manifest()
-    assert left is not None and left.content_sha256 is None  # no claim about rows it never saw
+    assert left is not None and left.content_sha256 is None
     assert left.model_copy(update={"content_sha256": first.content_sha256}) == first
 
     finished = build_snapshot(config, FakeExchange(), store, end=BUILT)
@@ -120,7 +120,7 @@ def test_any_changed_row_changes_the_digest(
     path = tmp_path / "changed.sqlite"
     shutil.copy(store.path, path)
     changed = SnapshotStore(path)
-    assert changed.content_sha256() == before  # the copy holds the same rows
+    assert changed.content_sha256() == before
     with changed._tx() as db:
         assert db.execute(change).rowcount == 1
     assert changed.content_sha256() != before

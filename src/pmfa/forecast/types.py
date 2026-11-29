@@ -1,10 +1,4 @@
-"""Records and callback types of the forecast engine.
-
-These records belong to the forecast module: the episode controller builds a
-``ForecastRequest``, checkpoints a ``SearchState`` between beam steps, and reads
-a ``ForecastResult``. They are serialisable, so a state survives
-``model_dump_json`` / ``model_validate_json`` between graph nodes.
-"""
+"""Records and callback types of the forecast engine."""
 
 from __future__ import annotations
 
@@ -28,9 +22,9 @@ class ForecastRequest(Record):
     space: OutcomeSpace
     series: SeriesConfig
     levels: list[ScheduledEventBrief]
-    """Root first; the last level is always the resolution event (see ``levels.levels``)."""
+    """Root first; the last level is always the resolution event."""
     passages: list[Passage]
-    """The passages supplied to the episode. Scenarios may cite only these (and follow-ups)."""
+    """The passages supplied to the episode."""
     origins: list[Origin]
     """The counted origins behind ``passages``."""
     rejections: list[RejectionBrief] = []
@@ -54,7 +48,7 @@ class SearchState(Record):
     request: ForecastRequest
     nodes: list[TreeNode] = []
     level_index: int = 0
-    """The next level to generate, 0-based. ``TreeNode.depth`` is ``level_index + 1``."""
+    """The next level to generate, 0-based."""
     extra_passages: list[Passage] = []
     """Passages added by evidence follow-ups."""
     extra_origins: list[Origin] = []
@@ -83,7 +77,7 @@ class ForecastResult(Record):
 
 
 SizeFn = Callable[[Forecast], SizingSummary]
-"""What sizing would do for a forecast. The controller closes over prices, holdings and bankroll."""
+"""What sizing would do for a forecast."""
 
 MoreEvidence = Callable[[str], EvidenceBatch]
 """Run one critic evidence request (a search query) as of the episode's as-of time."""
@@ -92,7 +86,7 @@ OnNode = Callable[[TreeNode], None]
 """Called with every node that was created or changed (insert-or-replace by ``node_id``)."""
 
 OnRejection = Callable[[RejectionBrief], None]
-"""Called with every scenario the critic rejected, so later episodes do not repeat it."""
+"""Called with every scenario the critic rejected."""
 
 IsTradable = Callable[[str], bool]
-"""Whether a market ticker can be traded (open, not blocklisted). Used by the protected slot."""
+"""Whether a market ticker can be traded (open, not blocklisted)."""

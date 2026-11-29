@@ -1,14 +1,4 @@
-"""The state service: the operations the MCP state server exposes, as plain Python.
-
-The controller uses these as the roles' shared state, and a reviewer reaches
-the same operations through any MCP client. Each method takes typed arguments
-and returns records, so the MCP layer (``pmfa.state.server``) is a thin,
-one-to-one mapping and the ``StateClient`` can call either side.
-
-Searches go through the ``Knowledge`` port, which enforces the as-of rule
-inside the retrieval call. ``as_of`` is therefore a required argument here and
-is passed through unchanged: the service never supplies a default.
-"""
+"""The state service: the operations the MCP state server exposes, as plain Python."""
 
 from __future__ import annotations
 
@@ -65,7 +55,7 @@ class MarketRules(Record):
 
 
 class EventRules(Record):
-    """An event's resolution rules, market by market. Carries no prices."""
+    """An event's resolution rules, market by market."""
 
     event_ticker: str
     series_ticker: str
@@ -292,7 +282,7 @@ READ_OPERATIONS: tuple[str, ...] = (
     "get_halt",
     "get_stage",
 )
-"""Service methods that only read. Their MCP tools carry the read-only annotation."""
+"""Service methods that only read."""
 
 WRITE_OPERATIONS: tuple[str, ...] = ("put_node", "record_rejection")
 """Service methods that write to the store."""

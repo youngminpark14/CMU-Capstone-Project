@@ -1,16 +1,4 @@
-"""Cassettes: recorded model calls, replayed offline in order.
-
-A cassette is one readable JSON file per episode holding an ordered list of
-entries: sequence number, task, slot, role, model, effort, the input record, the
-output record, usage, and latency. Calls that ended without an answer (a
-budget cap, or an answer that failed validation twice) are recorded too, so a
-replay reproduces the episode's exits exactly.
-
-``CassettePlayer`` implements the ``Models`` port from cassettes. Entries are
-consumed in order per episode; the task and the input record must equal what
-was recorded, otherwise ``CassetteMiss`` names the first difference. No network,
-no key.
-"""
+"""Cassettes: recorded model calls, replayed offline in order."""
 
 from __future__ import annotations
 
@@ -53,9 +41,9 @@ class EntryUsage(BaseModel):
     output_tokens: int = 0
     cost_usd: Decimal = Decimal("0")
     failed_calls: int = Field(default=0, exclude_if=_zero)
-    """Attempts charged their worst case because the API client failed (as in ``Usage``)."""
+    """Failed API client attempts, charged at their worst case."""
     failed_cost_usd: Decimal = Field(default=Decimal("0"), exclude_if=_zero)
-    """Their worst-case price, part of ``cost_usd``. Both are left out of the JSON while zero."""
+    """Their worst-case price, part of ``cost_usd``."""
 
 
 class CassetteEntry(BaseModel):
@@ -261,13 +249,7 @@ class CassettePlayer:
 
 
 class ModelTap:
-    """The ``Models`` port, passed through, with a cassette per episode and counts by source.
-
-    The cassettes are what makes a saved trace replayable offline; the counts
-    tell the manifest how many answers were new and how many came from the cache.
-    The backtest records its traces through it, and the example build script its
-    hand-written answers.
-    """
+    """The ``Models`` port, passed through, with a cassette per episode and counts by source."""
 
     def __init__(self, inner: Models, config: Config) -> None:
         self.inner = inner
@@ -345,7 +327,7 @@ class ModelTap:
         *,
         at_least: int = 0,
     ) -> None:
-        """Record a failed call with what the inner port charged for it, so a replay charges it too."""
+        """Record a failed call with what the inner port charged for it."""
         after = self.inner.usage(episode_id)
         self._add(
             episode_id,

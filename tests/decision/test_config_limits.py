@@ -1,4 +1,4 @@
-"""Configuration limits that protect the as-of rule in fills."""
+"""Configuration limits on the backtest fill latency."""
 
 from __future__ import annotations
 

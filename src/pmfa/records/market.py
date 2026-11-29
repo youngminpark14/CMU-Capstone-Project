@@ -1,8 +1,4 @@
-"""Exchange records: series, events, markets, order books, candles, holdings.
-
-These are the project's own shapes. The Kalshi adapters translate the wire
-format into them, so nothing outside ``pmfa.world.kalshi`` sees a raw response.
-"""
+"""Exchange records: series, events, markets, order books, candles, holdings."""
 
 from __future__ import annotations
 
@@ -22,7 +18,7 @@ class Side(StrEnum):
 
 
 class MarketStatus(StrEnum):
-    """Normalized life cycle of a market (the exchange uses several words for each)."""
+    """Normalized life cycle of a market."""
 
     UNOPENED = "unopened"
     OPEN = "open"
@@ -81,7 +77,7 @@ class Market(Record):
     volume_24h: Count = Decimal("0")
     open_interest: Count = Decimal("0")
     result: Side | None = None
-    """The settled result. ``None`` until the market settles (as of the world's clock)."""
+    """The settled result."""
     settled_at: UtcTime | None = None
 
     @property
@@ -123,11 +119,7 @@ class BookLevel(Record):
 
 
 class OrderBook(Record):
-    """Resting bids on each side of one market, best (highest) price first.
-
-    The exchange lists bids only. Buying one side means matching the other
-    side's bids: a NO bid at ``q`` is an offer to sell YES at ``1 - q``.
-    """
+    """Resting bids on each side of one market, best (highest) price first."""
 
     ticker: str
     as_of: UtcTime
@@ -173,7 +165,7 @@ class OHLC(Record):
 
 
 class Candle(Record):
-    """One candle. ``end_ts`` is the end of the period; empty sides are ``None``."""
+    """One candle."""
 
     ticker: str
     end_ts: UtcTime
@@ -186,7 +178,7 @@ class Candle(Record):
 
 
 class Position(Record):
-    """A net holding in one market. Contracts are whole and positive; ``side`` says which."""
+    """A net holding in one market."""
 
     market_ticker: str
     event_ticker: str
@@ -208,4 +200,4 @@ class Position(Record):
 class Balance(Record):
     cash: Dollars
     equity: Dollars
-    """Cash plus open positions at cost. This is the bankroll that sizing uses."""
+    """Cash plus open positions at cost."""

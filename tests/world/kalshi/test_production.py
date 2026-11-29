@@ -1,4 +1,4 @@
-"""The production adapter is read-only by construction: no order methods, no signer, no credentials."""
+"""The production adapter is read-only: no order methods, no signer, no credentials."""
 
 from __future__ import annotations
 

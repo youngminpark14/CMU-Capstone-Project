@@ -1,32 +1,4 @@
-"""The snapshot file: one SQLite database of series, events, markets, candles and a manifest.
-
-Tables
-------
-- ``series``: one row per followed series, the ``Series`` record as JSON.
-- ``events``: one row per event, the ``Event`` record as JSON *without* its
-  markets (they live in ``markets``), plus its series and close time.
-- ``markets``: one row per market, the final ``Market`` record as JSON (as it
-  stood when the snapshot was built, result included), plus open, close and
-  settlement times (Unix seconds) and the result as columns. ``id`` is a small
-  integer that the candle rows use instead of repeating the ticker.
-- ``candles``: one row per (market, interval in minutes, end time). Prices are
-  stored as integers in ten-thousandths of a dollar (the exchange's four-decimal
-  fixed point) and counts as integers in hundredths (its two-decimal fixed
-  point), so a row is a handful of integers. An empty side is ``NULL``. The
-  primary key is (market, interval, end time), so every read by ticker,
-  interval and time range is an index range scan.
-- ``coverage``: which (market, interval) ranges have been fetched completely.
-  A range is written in the same transaction as its candles, which is what
-  makes an interrupted build resumable without gaps.
-- ``meta``: the manifest, as JSON under the key ``manifest``.
-
-:meth:`SnapshotStore.content_sha256` hashes every table but ``meta``, keyed by
-ticker, so a rebuild that stored the same rows gets the same digest.
-
-The store knows nothing about clocks: it returns what is stored. The as-of rule
-is applied by :class:`pmfa.world.snapshot.reader.SnapshotExchange` and
-:func:`pmfa.world.snapshot.book.execution_book`, which pass explicit time bounds.
-"""
+"""The snapshot file: one SQLite database of series, events, markets, candles and a manifest."""
 
 from __future__ import annotations
 
@@ -109,7 +81,7 @@ _CANDLE_COLUMNS = (
 )
 
 CONTENT_FORMAT = "pmfa-snapshot-content-v1"
-"""The first line of what :meth:`SnapshotStore.content_sha256` hashes; a new encoding gets a new one."""
+"""The format tag that :meth:`SnapshotStore.content_sha256` hashes first."""
 
 _CONTENT_TABLES: tuple[tuple[str, str, str], ...] = (
     (
@@ -143,7 +115,7 @@ _CONTENT_TABLES: tuple[tuple[str, str, str], ...] = (
         "SELECT COUNT(*) FROM coverage",
     ),
 )
-"""Per data table: its name, the query that yields its rows in canonical order, and its row count."""
+"""Per data table: its name, its rows query in canonical order, and its row-count query."""
 
 
 class SnapshotManifest(Record):
@@ -151,7 +123,7 @@ class SnapshotManifest(Record):
 
     built_at: UtcTime
     window_start: UtcTime
-    """Events closing at or after this are included; candles reach back from it (see the builder)."""
+    """Events closing at or after this are included; candles reach back from it."""
     window_end: UtcTime
     """The build date: events closing after it were not yet closed and are left out."""
     series: list[str]
@@ -160,7 +132,7 @@ class SnapshotManifest(Record):
     counts: dict[str, int] = {}
     """``events``, ``markets``, ``candles_1m``, ``candles_60m``."""
     minute_days: int | None = None
-    """``None``: one-minute candles from the window start; ``N``: only the last N days before close."""
+    """``None``: one-minute candles from the window start; ``N``: the last N days before close."""
     minute_markets: int = 0
     """Markets whose one-minute range was fetched completely."""
     minute_span_days: float = 0.0
@@ -168,13 +140,9 @@ class SnapshotManifest(Record):
     source_host: str = ""
     elapsed_seconds: float = 0.0
     dropped_events: dict[str, str] | None = None
-    """Events the exchange listed that the builder did not store, with why (no markets, or a
-    close time outside the window). ``None``: built before the builder recorded them."""
+    """Events listed but not stored, with the cause: no markets, or a close outside the window."""
     content_sha256: str | None = None
-    """:meth:`SnapshotStore.content_sha256` when the build finished: the same for any build
-    that stored the same rows, unlike the file's hash. ``None``: built before it was recorded,
-    or a later build into the same file started and did not finish (it clears the digest
-    before it changes a row, so a recorded digest always describes the rows the file holds)."""
+    """:meth:`SnapshotStore.content_sha256` as recorded when the build finished."""
 
 
 def snapshot_path(config: Config) -> Path:
@@ -239,7 +207,7 @@ def _row_to_candle(ticker: str, interval: int, row: tuple) -> Candle:
 
 
 class SnapshotStore:
-    """One SQLite snapshot file. Safe to share between threads (one connection, one lock)."""
+    """One SQLite snapshot file."""
 
     def __init__(self, path: str | Path) -> None:
         self.path = Path(path)
@@ -321,11 +289,7 @@ class SnapshotStore:
         start: datetime,
         end: datetime,
     ) -> int:
-        """Replace a market's candles of one interval and mark ``(start, end]`` complete.
-
-        Candles and the coverage row are written in one transaction: either the
-        whole range is stored and marked, or nothing is.
-        """
+        """Replace a market's candles of one interval and mark ``(start, end]`` complete."""
         if interval not in INTERVALS:
             raise ValueError(f"a snapshot holds intervals {INTERVALS}, not {interval}")
         market_id = self._market_id(ticker)
@@ -394,7 +358,7 @@ class SnapshotStore:
         return [r[0] for r in rows]
 
     def get_event(self, event_ticker: str) -> Event:
-        """The event with its final market records (no as-of rule: see the reader)."""
+        """The event with its final market records, with no as-of rule applied."""
         rows = self._query("SELECT record FROM events WHERE event_ticker = ?", (event_ticker,))
         if not rows:
             raise NotFound(f"event {event_ticker} is not in the snapshot")
@@ -409,7 +373,7 @@ class SnapshotStore:
         return bare.model_copy(update={"markets": [self.get_market(t) for t in tickers]})
 
     def get_market(self, ticker: str) -> Market:
-        """The final market record as built (no as-of rule: see the reader)."""
+        """The final market record as built, with no as-of rule applied."""
         cached = self._markets.get(ticker)
         if cached is not None:
             return cached
@@ -449,7 +413,7 @@ class SnapshotStore:
     def latest_candle(
         self, ticker: str, interval: int, *, until: datetime, traded: bool = False
     ) -> Candle | None:
-        """The last candle ending at or before ``until`` (``traded``: the last one with a trade price)."""
+        """The last candle ending by ``until``; with ``traded``, the last one with a trade price."""
         extra = " AND px_c IS NOT NULL" if traded else ""
         rows = self._query(
             f"SELECT {_CANDLE_COLUMNS} FROM candles WHERE market_id = ? AND interval = ? "
@@ -501,40 +465,7 @@ class SnapshotStore:
     # -- identity --------------------------------------------------------------------------
 
     def content_sha256(self) -> str:
-        """A SHA-256 of the stored data alone, so two builds can be shown to hold the same rows.
-
-        The file's own hash cannot show that: the file also holds the build manifest, and
-        its page layout depends on how it was built. This digest covers the data tables
-        and nothing else: not ``meta`` (the manifest), not the surrogate ``markets.id``,
-        not insertion order, not the layout.
-
-        What is hashed, as UTF-8 bytes, is a sequence of lines, each ending in ``\\n``:
-
-        1. :data:`CONTENT_FORMAT`, as a JSON string.
-        2. For each table in the order ``series``, ``events``, ``markets``, ``candles``,
-           ``coverage``: the table's name as a JSON string, then one line per row, the
-           row's values as a compact JSON array (``json.dumps`` with ``","`` and ``":"``
-           separators, ASCII only). A ``NULL`` is ``null``, an integer is its digits, a text
-           (the stored record JSON included) is a JSON string; so ``NULL``, ``0`` and ``"0"``
-           all differ. A name line starts with ``"`` and a row line with ``[``, so the two
-           never mix up.
-
-        The columns and the row order, per table (text sorts by its UTF-8 bytes):
-
-        - ``series``: ticker, record; by ticker.
-        - ``events``: event ticker, series ticker, close time, record; by event ticker.
-        - ``markets``: ticker, event ticker, open, close and settlement times, result,
-          record; by ticker. ``id`` is left out.
-        - ``candles``: the market's ticker (in place of its id), interval, then the stored
-          columns in schema order from ``end_ts`` to ``open_interest``; by ticker,
-          interval and end time.
-        - ``coverage``: the market's ticker, interval, start and end times; by ticker
-          and interval.
-
-        All tables are read in one transaction, row by row, so a large file needs no more
-        memory than a small one. Raises ``ValueError`` if a candle or coverage row names a
-        market that is not stored: such a row has no ticker to be keyed by.
-        """
+        """A SHA-256 of the stored rows alone, in canonical order, independent of the file bytes."""
         digest = hashlib.sha256()
 
         def line(value: object) -> str:

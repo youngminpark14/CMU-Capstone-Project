@@ -1,15 +1,4 @@
-"""Portfolio accounting on a worked example with fees.
-
-Bankroll 1000. Fees are the taker fees rounded up to the cent.
-
-1. Buy YES 10 @ 0.40, fee 0.17: cash 995.83, YES 10 costing 4.00.
-2. Buy YES 10 @ 0.50, fee 0.18: cash 990.65, YES 20 costing 9.00 (avg 0.45).
-3. Buy NO 15 @ 0.52, fee 0.27: pays 8.07, closes 15 pairs (+15): cash 997.58;
-   YES 5 left at avg 0.45 (2.25); equity 999.83.
-4. Buy NO 8 @ 0.55, fee 0.14: pays 4.54, closes 5 pairs (+5): cash 998.04;
-   NO 3 left at 0.55 (1.65); equity 999.69.
-5. The market settles NO: +3. Cash and equity 1001.04, nothing held.
-"""
+"""Portfolio accounting on a worked example with fees."""
 
 from __future__ import annotations
 

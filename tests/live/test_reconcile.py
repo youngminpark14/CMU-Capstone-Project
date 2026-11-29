@@ -1,4 +1,4 @@
-"""The live pass asks again about every order whose outcome is unknown, before anything else acts."""
+"""The live pass reconciles every order whose outcome is unknown before anything else acts."""
 
 from __future__ import annotations
 
@@ -51,8 +51,7 @@ def test_a_pass_reports_an_unknown_outcome_and_the_next_pass_learns_it(file):
 
 
 def test_the_pass_reconciles_before_its_triggers_run(file):
-    """The same trigger fires again in the next pass: the reconcile step has already
-    settled its episode, so the trigger's run finds it finished and sends nothing."""
+    """A trigger firing again finds its episode already reconciled and sends nothing."""
     world = doubtful(live_world(file), failures=1)
     with EpisodeController(world) as controller:
         run_once(world, controller, resolver=no_resolver)

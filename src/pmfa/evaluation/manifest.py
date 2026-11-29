@@ -1,13 +1,4 @@
-"""The run manifest: everything needed to trace a reported number back to what produced it.
-
-Written to ``manifest.json`` before a run does anything and rewritten when it
-ends: the full configuration, the model and effort of every slot with each
-model's listed knowledge cutoff, the date window, the snapshot and corpus
-manifests with digests of the snapshot file and the corpus texts, the git
-commit with the paths that differed from it, the seed, the systems with what happened to each,
-the plan with its counts, the leakage and cost controls in force, and, for a
-run that stopped early, what was and was not run.
-"""
+"""The run manifest: everything needed to trace a reported number back to what produced it."""
 
 from __future__ import annotations
 
@@ -68,7 +59,7 @@ class Plan(Record):
 
 
 class Progress(Record):
-    """What a run got through. A partial run lists what it did not run."""
+    """What a run got through."""
 
     points_done: list[str] = []
     """``point_id/system`` pairs scored."""
@@ -83,15 +74,13 @@ class RunUsage(Record):
     input_tokens: int = 0
     output_tokens: int = 0
     cost_usd: Decimal = Decimal("0")
-    """What new model calls charged against the run's cap; answers from the response cache
-    cost nothing. Includes ``failed_cost_usd``."""
+    """What new model calls charged against the run's cap; cached answers cost nothing."""
     cache_answers: int = 0
     live_answers: int = 0
     failed_calls: int = 0
     """Attempts that failed in the API client before reporting their usage."""
     failed_cost_usd: Decimal = Decimal("0")
-    """The worst-case price charged for those attempts; the provider may have billed less or
-    nothing for them."""
+    """The worst-case price charged for those attempts."""
 
 
 class RunManifest(Record):
@@ -103,15 +92,11 @@ class RunManifest(Record):
     git_commit: str | None = None
     git_dirty: bool | None = None
     git_changes: list[str] = []
-    """With ``git_dirty``: the paths changed against ``git_commit`` or untracked. The commit
-    alone does not hold the code that produced a run made from a dirty tree."""
+    """With ``git_dirty``: the paths changed against ``git_commit`` or untracked."""
     snapshot_sha256: str | None = None
     """The SHA-256 of the snapshot file the run read."""
     snapshot_content_sha256: str | None = None
-    """``SnapshotStore.content_sha256`` of the snapshot the run read: a hash of its data rows
-    alone, so a snapshot rebuilt later can be shown to hold the same data. ``snapshot_sha256``
-    names this exact file, but differs on every rebuild because the file also holds the build
-    manifest and a layout that depends on the build. ``None``: a run recorded before it."""
+    """A hash of the snapshot's data rows alone (``SnapshotStore.content_sha256``)."""
     corpus_hashes_digest: str | None = None
     """``hashes_digest`` of the corpus manifest's per-document content hashes."""
     seed: int
@@ -123,7 +108,7 @@ class RunManifest(Record):
     models: dict[str, SlotInfo]
     """Slot -> model, effort, max_tokens, and the model's listed knowledge cutoff."""
     models_source: str
-    """``gateway`` (live, cached), ``supplied`` (a ``Models`` passed in, e.g. scripted in tests), or ``none``."""
+    """``gateway`` (live, cached), ``supplied`` (a ``Models`` passed in), or ``none``."""
     snapshot_manifest: dict[str, Any]
     corpus_manifest: dict[str, Any]
     index: dict[str, Any] = {}
@@ -132,9 +117,7 @@ class RunManifest(Record):
     usage: RunUsage = RunUsage()
     leakage_controls: list[str] = []
     leakage_checks: dict[str, Any] = {}
-    """What the canary guarded in this run: ``index_built``, ``canary_doc_id``,
-    ``canary_published_at``, ``retrievals_checked``, ``episodes_checked``. Empty
-    for a dry run, and in a manifest written before these were counted."""
+    """What the canary guarded in this run: the index, retrievals and episodes checked."""
     cost_controls: list[str] = []
     fill_assumptions: list[str] = []
     outputs: list[str] = []
@@ -176,13 +159,7 @@ def _git(args: list[str], cwd: str | Path) -> subprocess.CompletedProcess[str] |
 
 
 def git_details(cwd: str | Path | None = None) -> GitState:
-    """The commit, whether the tree is dirty, and the changed and untracked paths.
-
-    ``cwd`` defaults to this package's own directory, so the repository asked
-    is the one holding the code that runs, not whatever directory the process
-    started in. Every command runs from that repository's root. Read-only:
-    ``git rev-parse`` and ``git status``.
-    """
+    """The commit, whether the tree is dirty, and the changed and untracked paths."""
     start = Path(cwd) if cwd is not None else Path(__file__).resolve().parent
     top = _git(["rev-parse", "--show-toplevel"], start)
     if top is None or not top.stdout.strip():
@@ -214,7 +191,7 @@ def git_details(cwd: str | Path | None = None) -> GitState:
 
 
 def git_state(cwd: str | Path | None = None) -> tuple[str | None, bool | None]:
-    """The commit checked out and whether the working tree has changes (see ``git_details``)."""
+    """The commit checked out and whether the working tree has changes."""
     state = git_details(cwd)
     return state.commit, state.dirty
 
@@ -234,7 +211,7 @@ def file_sha256(path: str | Path) -> str | None:
 
 
 def hashes_digest(hashes: dict[str, str]) -> str:
-    """One SHA-256 over ``id hash`` lines in id order: names a set of content hashes in one value."""
+    """One SHA-256 over ``id hash`` lines in id order, naming a set of content hashes."""
     import hashlib
 
     text = "".join(f"{key} {value}\n" for key, value in sorted(hashes.items()))

@@ -1,14 +1,4 @@
-"""``ChromaKnowledge``: the ``Knowledge`` port over three Chroma indexes, plus ingestion.
-
-Retrieval (the port): ``search_events``, ``search_evidence``, ``search_ledger``,
-``get_passages`` and ``origins``. Each search takes ``as_of`` and the filter is
-applied inside the Chroma read, so a caller cannot read the future even by
-asking for it word for word. The rows that pass it are ranked exactly, in a
-fixed order (see ``pmfa.knowledge.index``).
-
-Ingestion: ``index_documents``, ``index_events`` and ``index_ledger``.
-Re-indexing the same records leaves the index unchanged.
-"""
+"""``ChromaKnowledge``: the ``Knowledge`` port over three Chroma indexes, plus ingestion."""
 
 from __future__ import annotations
 
@@ -50,12 +40,7 @@ if TYPE_CHECKING:
 
 
 def event_text(event: Event) -> str:
-    """The events-index document: title, shared rules text and strike list.
-
-    The rules text is the first market's primary and secondary rules: markets of
-    one event share their wording and differ only in the strike, which the
-    strike list carries.
-    """
+    """The events-index document: title, shared rules text and strike list."""
     lines = [event.title]
     if event.sub_title:
         lines.append(event.sub_title)
@@ -69,18 +54,7 @@ def event_text(event: Event) -> str:
 
 
 def listings(event: Event) -> list[tuple[str, int, int, Event]]:
-    """The event as each listing change saw it: ``(row id, open_ts, close_ts, event)``.
-
-    A ladder adds strikes after its first markets open. Each distinct market open
-    time starts a new listing that holds only the markets open by then, valid
-    until the next one opens (or the event closes). Boundaries are whole epoch
-    seconds rounded up from the open time, so a listing is only ever shown once
-    every strike it names has opened, and the listings never overlap.
-    ``query_events`` then reads, with the filter inside the read, exactly the listing
-    current at the as-of time. The first listing keeps the event ticker as its
-    id, so re-indexing over an index built before listings existed replaces
-    that row rather than duplicating it.
-    """
+    """The event as each listing change saw it: ``(row id, open_ts, close_ts, event)``."""
     starts = sorted({ceil_ts(m.open_time) for m in event.markets})
     close = floor_ts(event.close_time)
     out: list[tuple[str, int, int, Event]] = []
@@ -93,7 +67,7 @@ def listings(event: Event) -> list[tuple[str, int, int, Event]]:
 
 
 def ledger_text(entry: LedgerEntry) -> str:
-    """The ledger-index document: the question, which is what a new forecast is matched on."""
+    """The ledger-index document: the entry's question."""
     return entry.question
 
 
@@ -125,11 +99,7 @@ def _passage(row_id: str, text: str, meta: dict[str, Any]) -> Passage:
 
 
 class ChromaKnowledge:
-    """The three retrieval indexes, persistent in ``path`` or in memory.
-
-    ``embedder`` defaults to the one ``config.retrieval.embedder`` names. An
-    existing persistent index must be opened with the embedder that built it.
-    """
+    """The three retrieval indexes, persistent in ``path`` or in memory."""
 
     def __init__(
         self,
@@ -142,7 +112,7 @@ class ChromaKnowledge:
         self.embedder = embedder or make_embedder(config.retrieval.embedder)
         self.index = ChromaIndex(self.embedder, path)
         self._shingles: dict[tuple[str, str], Shingles] = {}
-        """Body shingles by ``(doc_id, text_hash)``: computed once per document per process."""
+        """Body shingles cached by ``(doc_id, text_hash)``."""
 
     def close(self) -> None:
         self.index.close()
@@ -156,16 +126,10 @@ class ChromaKnowledge:
     # -- ingestion
 
     def index_documents(self, documents: list[Document]) -> int:
-        """Chunk, embed and store documents; resolve origins over everything stored.
-
-        Returns the number of passages written. Origins are recomputed over all
-        stored documents, so a copy indexed before its original still ends up
-        under the original's origin.
-        """
+        """Chunk, embed and store documents; resolve origins over everything stored."""
         if not documents:
             return 0
         retrieval = self.config.retrieval
-        # A document with no words has nothing to retrieve and no direction to compare.
         latest = {d.doc_id: d for d in documents if d.title.split() or d.text.split()}
         if not latest:
             return 0
@@ -175,8 +139,7 @@ class ChromaKnowledge:
             for row in self.index.documents_by_id([d.doc_id for d in new_docs]).values()
         }
 
-        # Chunk with a provisional origin and embed: the document vector is the mean
-        # of its passage vectors, which every embedder can produce whatever its length limit.
+        # Chunk and embed; a document's vector is the mean of its passage vectors.
         chunks = {
             d.doc_id: chunk_document(
                 d,
@@ -218,8 +181,6 @@ class ChromaKnowledge:
                 }
                 for d in new_docs
             ],
-            # The body is kept so origin resolution can compare texts when a
-            # reopened index takes new documents.
             documents=[d.text for d in new_docs],
         )
 
@@ -244,8 +205,7 @@ class ChromaKnowledge:
             self.index.delete(EVIDENCE, [passage_id(d.doc_id, n) for n in stale])
             written += len(passages)
 
-        # Record resolved origins; re-tag the passages of older documents whose
-        # origin moved because an earlier original arrived late.
+        # Record resolved origins and re-tag passages of older documents whose origin moved.
         new_ids = {d.doc_id for d in new_docs}
         for row in stored:
             resolved = origin[row.id]
@@ -259,11 +219,7 @@ class ChromaKnowledge:
         return written
 
     def remove_documents(self, doc_ids: list[str]) -> int:
-        """Take documents and their passages out of the index; return how many were stored.
-
-        ``pmfa ask`` uses it for a price snapshot that a newer one replaces, so earlier
-        snapshots do not fill the retrieval slots. The evidence store keeps them.
-        """
+        """Take documents and their passages out of the index; return how many were stored."""
         rows = self.index.documents_by_id(doc_ids)
         for row in rows.values():
             count = int(row.metadata.get("passages", 0))
@@ -272,11 +228,7 @@ class ChromaKnowledge:
         return len(rows)
 
     def _signature(self, row: Row) -> DocumentSignature:
-        """What origin resolution compares: the stored body's shingles and its text hash.
-
-        A row written before bodies were stored has no body; it still matches
-        identical texts by hash, and nothing by overlap.
-        """
+        """What origin resolution compares: the stored body's shingles and its text hash."""
         digest = str(row.metadata["text_hash"])
         key = (row.id, digest)
         if key not in self._shingles:
@@ -289,11 +241,7 @@ class ChromaKnowledge:
         )
 
     def index_events(self, events: list[Event]) -> int:
-        """Store each event's documents, one per listing change; returns the events indexed.
-
-        An event needs markets: they carry its open and close. See ``listings``
-        for why one event can have several documents.
-        """
+        """Store each event's documents, one per listing change; returns the events indexed."""
         if not events:
             return 0
         for event in events:
@@ -323,11 +271,7 @@ class ChromaKnowledge:
         return len(latest)
 
     def index_ledger(self, entries: list[LedgerEntry]) -> int:
-        """Store one document per resolved forecast.
-
-        Entries without an outcome, a resolution time, or a market price are
-        skipped: they cannot serve as calibration examples yet.
-        """
+        """Store one document per resolved forecast."""
         rows = [
             (e, metadata)
             for e in {e.entry_id: e for e in entries}.values()
@@ -369,7 +313,6 @@ class ChromaKnowledge:
             return []
         per_query = max(4 * k, 32)
         vectors = self.index.embed(queries)
-        # Another category's own feeds and spot price are not evidence for this one.
         foreign = other_category_sources(self.config, category)
         candidates: list[Candidate] = []
         for query, vector in zip(queries, vectors, strict=True):
@@ -426,11 +369,7 @@ class ChromaKnowledge:
         return [_passage(pid, rows[pid].document, rows[pid].metadata) for pid in ordered]
 
     def origins(self, passages: list[Passage], *, category: str) -> list[Origin]:
-        """One ``Origin`` per distinct origin id, in first-seen order.
-
-        The origin's source, URL and publish time come from its document. A
-        passage whose origin document is not stored describes its own origin.
-        """
+        """One ``Origin`` per distinct origin id, in first-seen order."""
         primaries = primary_sources(self.config, category)
         first_seen: dict[str, Passage] = {}
         for p in passages:

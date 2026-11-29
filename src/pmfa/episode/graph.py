@@ -1,16 +1,4 @@
-"""The episode graph: one LangGraph ``StateGraph`` that every run mode shares.
-
-``build_graph(world, ...)`` closes over the world's ports, so nothing but plain
-JSON goes into graph state and nothing but the thread id into the run config.
-The beam search runs as its own nodes (``forecast_start``, then
-``forecast_step`` once per tree level, then ``forecast_finish``), so the
-checkpointer saves the search between levels. ``pause`` only calls
-``interrupt()``; ``review`` applies the human's answer after the resume; and
-``execute`` is separate from both, so resuming never repeats a side effect.
-The same holds for an order whose outcome is unknown: ``hold`` only calls
-``interrupt()``, and ``reconcile`` looks the order up after the resume and never sends.
-``mermaid()`` draws the same wiring for the docs.
-"""
+"""The episode graph: one LangGraph ``StateGraph`` that every run mode shares."""
 
 from __future__ import annotations
 
@@ -46,11 +34,10 @@ EDGES: dict[str, tuple[str, ...]] = {
     "reconcile": ("hold", "record"),
     "record": (END,),
 }
-"""Where each node can go next. ``record`` runs last on every path that ends the episode;
-``hold`` is where an episode whose order outcome is unknown waits."""
+"""Where each node can go next."""
 
 RECURSION_LIMIT = 200
-"""Steps one invocation may take: a re-match and a recompute stay far below it."""
+"""Steps one graph invocation may take."""
 
 
 def _next(state: EpisodeState) -> str:
@@ -81,18 +68,9 @@ def build_graph(
     checkpointer: BaseCheckpointSaver[Any],
     tracer: Tracer | None = None,
 ) -> CompiledStateGraph[Any, Any, Any, Any]:
-    """The compiled episode graph over ``world``. One episode is one thread (its episode id)."""
+    """The compiled episode graph over ``world``."""
     pipeline = Pipeline(world, client, tracer or Tracer(world.store, world.clock))
     return _wire(pipeline.nodes()).compile(checkpointer=checkpointer)
 
 
-def mermaid() -> str:
-    """The episode graph as Mermaid text, for the docs. Needs no world: nodes are not run."""
-
-    def placeholder(state: EpisodeState) -> dict[str, Any]:  # pragma: no cover - never run
-        raise AssertionError("the Mermaid graph is drawn, not run")
-
-    return _wire(dict.fromkeys(EDGES, placeholder)).compile().get_graph().draw_mermaid()
-
-
-__all__ = ["EDGES", "build_graph", "mermaid"]
+__all__ = ["EDGES", "build_graph"]

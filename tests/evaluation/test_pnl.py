@@ -24,12 +24,7 @@ from .factories import T0, trade
 D = Decimal
 BANKROLL = D("1000")
 
-# The worked example. Fees are the exchange's taker fee, 0.07 x C x P x (1 - P), rounded up:
-#   T1 buys 10 YES at 0.40, fee 0.07*10*0.4*0.6 = 0.168 -> 0.17. Cost 4.00 + 0.17 = 4.17.
-#      YES wins: payout 10.00, P&L +5.83.
-#   T2 buys 20 NO at 0.30, fee 0.07*20*0.3*0.7 = 0.294 -> 0.30. Cost 6.00 + 0.30 = 6.30.
-#      YES wins, so NO loses: payout 0, P&L -6.30.
-#   T3 buys 5 YES at 0.50, fee 0.07*5*0.5*0.5 = 0.0875 -> 0.09. Cost 2.59. Still open.
+# T1 cost 4.17 (fee 0.17), P&L +5.83; T2 cost 6.30 (fee 0.30), P&L -6.30; T3 open, cost 2.59.
 TRADES = [
     trade(
         Side.YES,
@@ -78,7 +73,7 @@ def test_cost_payout_and_pnl_of_each_trade():
 
 def test_pnl_per_market_per_event_and_total():
     summary = pnl_summary(TRADES)
-    # Total 5.83 - 6.30 = -0.47: the fees (0.47) turned a break-even pair of trades into a loss.
+    # Total 5.83 - 6.30 = -0.47, exactly the fees.
     assert summary.total == D("-0.47")
     assert summary.by_market == {"A-1": D("5.83"), "B-1": D("-6.30")}
     assert summary.by_event == {"A": D("5.83"), "B": D("-6.30")}
@@ -108,8 +103,7 @@ def test_equity_curve_steps_at_fills_and_settlements():
         # T2 settles against it: cash + 0; equity - 6.00.
         (48 * h, "settlement", "B-1", D("996.94"), D("999.44")),
     ]
-    # Equity = bankroll + realized P&L - the open trade's fee: 1000 - 0.47 - 0.09.
-    # Cash = equity - the open trade's contracts at cost: 999.44 - 2.50.
+    # Equity is 1000 - 0.47 - 0.09; cash is equity less the open 2.50 at cost.
     assert curve[-1].equity == BANKROLL + pnl_summary(TRADES).total - D("0.09")
     assert curve[-1].cash == curve[-1].equity - D("2.50")
 
@@ -205,9 +199,7 @@ def test_a_hedged_pair_settling_together_loses_only_its_fees():
 
 
 def test_a_hedge_whose_prices_do_not_sum_to_one_nets_at_the_second_fill_as_the_account_does():
-    # Buy 25 YES at 0.40 (fee 0.42), then 25 NO at 0.50 (fee 0.44) an hour later; settle YES.
-    # The NO fill closes the 25 YES one for one: each pair returns a dollar now, so the
-    # pairs' gain, 25 x (1 - 0.40 - 0.50) = 2.50, is realized at the second fill.
+    # 25 YES at 0.40, then 25 NO at 0.50: the pairs' gain of 2.50 is realized at the NO fill.
     from pmfa.execution.portfolio import account
     from pmfa.records.decision import Fill
 

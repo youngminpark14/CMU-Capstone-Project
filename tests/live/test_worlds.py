@@ -1,8 +1,4 @@
-"""The live world builders: shadow cannot trade and reads no credential; demo needs its key and host.
-
-Nothing here touches the network: building a world opens files and HTTP clients
-but sends no request.
-"""
+"""Live world builders: shadow cannot trade or read credentials; demo needs its key and host."""
 
 from __future__ import annotations
 
@@ -115,7 +111,7 @@ def test_a_live_document_never_enters_the_frozen_backtest_corpus(config):
     frozen = (config.paths.corpus_dir() / "documents.jsonl").read_bytes()
     world = build_shadow_world(config, models=ScriptedModels({}, config=config))
     try:
-        world.evidence.add([doc("live")])  # what pmfa ask does with its price snapshot
+        world.evidence.add([doc("live")])
     finally:
         world.close()
     assert (config.paths.corpus_dir() / "documents.jsonl").read_bytes() == frozen
@@ -143,7 +139,6 @@ def test_the_demo_world_refuses_to_build_without_credentials_and_names_the_varia
     with pytest.raises(ConfigError) as caught:
         build_demo_world(config, models=ScriptedModels({}, config=config))
     message = str(caught.value)
-    # Each variable is named exactly once (the message does not repeat itself).
     assert all(len(re.findall(rf"\b{name}\b", message)) == 1 for name in KALSHI_VARIABLES)
     assert not live_paths(config, RunMode.DEMO)[0].exists()  # nothing was opened
 
@@ -186,7 +181,6 @@ def test_the_demo_world_trades_only_on_the_demo_host_and_always_pauses(config, m
         assert is_demo_url(world.exchange.client.base_url)
         assert repr(world.executor.client.signer) == "KalshiSigner(algorithm='ed25519')"
         assert os.environ["LANGCHAIN_TRACING_V2"] == "false"
-        # Demo keeps its own state files, apart from shadow's paper account.
         assert world.state_db != config.paths.state_db()
         assert world.checkpoint_db != config.paths.checkpoint_db()
     finally:
@@ -219,8 +213,7 @@ def test_the_demo_world_wires_the_halt_flag_and_the_equity_points_to_its_store(c
         assert executor.halt_check == world.store.get_halt
         assert executor.equity_sink == world.store.record_equity
 
-        # `pmfa halt` lands after the pipeline's own check, while the order group is
-        # looked up: the executor reads the flag again and sends nothing.
+        # A halt set during the order-group lookup: the executor rechecks and sends nothing.
         def group_lookup(ticker: str) -> str:
             world.store.set_halt("manual halt from another terminal", world.clock.now())
             return "group-1"

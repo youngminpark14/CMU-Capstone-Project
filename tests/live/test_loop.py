@@ -31,7 +31,7 @@ def test_a_first_look_indexes_and_a_second_runs_one_episode_for_the_new_minutes(
         assert first.open_events == [FED] and first.events_indexed == 1
         assert read_last_look(cursor_path(world)) == first.started_at
 
-        world.clock.set(AS_OF)  # the minutes are out now
+        world.clock.set(AS_OF)  # the minutes are published by AS_OF
         second = run_once(world, controller, resolver=no_resolver)
 
     assert not second.first_look and second.documents_new == 1
@@ -47,8 +47,7 @@ def test_a_first_look_indexes_and_a_second_runs_one_episode_for_the_new_minutes(
 
 
 def test_a_pass_ends_with_a_marked_equity_point_not_one_at_cost(file):
-    # The episode buys NO at the ask; the NO bid is lower, so the holding is worth less
-    # than it cost. The stops read the equity series, so the pass's point must be marked.
+    # NO bought at the ask is worth less at the lower NO bid, so the marked point is below cost.
     from pmfa.execution import portfolio
 
     world = live_world(file)

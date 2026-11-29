@@ -1,17 +1,4 @@
-"""What a backtest runs: scoring points for the forecast metrics and triggers for the trading simulation.
-
-- **Scoring points.** For every settled event of an enabled series whose close
-  falls in the window, one point per horizon in ``config.evaluation.horizons_days``
-  (7, 3 and 1 days before close). A point is skipped, with the reason recorded,
-  when it falls before the window start or before the event opened.
-- **Trading triggers.** Every corpus document published in the window, in time
-  order, as a ``new_document`` trigger at its publish time.
-
-Both lists are deterministic: the same snapshot and corpus give the same lists
-in the same order. ``limit`` keeps an evenly spaced subsample of each, and the
-schedule names everything it left out, so a capped run never hides what it
-did not score.
-"""
+"""What a backtest runs: scoring points for forecast metrics and triggers for trading."""
 
 from __future__ import annotations
 
@@ -25,7 +12,7 @@ from pmfa.world.evidence.corpus import CorpusStore
 
 
 class ScoringPoint(Record):
-    """One event at one horizon: every system forecasts every listed market of the event as of ``as_of``."""
+    """One event at one horizon: every system forecasts its listed markets as of ``as_of``."""
 
     point_id: str
     event_ticker: str
@@ -69,10 +56,7 @@ def window_start_time(day: date) -> datetime:
 
 
 def subsample[T](items: list[T], limit: int | None) -> tuple[list[T], list[T]]:
-    """An evenly spaced subsample of ``limit`` items (first and last included), and the rest.
-
-    ``None`` or a limit at least as long as the list keeps everything.
-    """
+    """An evenly spaced subsample of ``limit`` items (first and last included), and the rest."""
     if limit is None or limit >= len(items):
         return list(items), []
     if limit < 1:
@@ -93,7 +77,7 @@ def is_settled(event: Event) -> bool:
 def scoring_points(
     events: list[Event], config: Config, *, window_start: datetime, window_end: datetime
 ) -> tuple[list[ScoringPoint], list[str], list[str]]:
-    """Points in time order, the points skipped with reasons, and the events skipped with reasons."""
+    """Points in time order, plus the skipped points and skipped events with reasons."""
     points: list[ScoringPoint] = []
     skipped: list[str] = []
     skipped_events: list[str] = []
@@ -171,14 +155,7 @@ def releases_without_event(
     window_start: datetime,
     window_end: datetime,
 ) -> list[str]:
-    """Releases in the window for which the snapshot holds no event of the followed series.
-
-    The exchange does not list an event for every release (there is no
-    KXCPIYOY event for the October 2026 CPI release, for example), and a
-    snapshot can also miss one. Either way the window's scored events are
-    fewer than its releases, and this names each such release so a report
-    cannot imply otherwise.
-    """
+    """Releases in the window for which the snapshot holds no event of the followed series."""
     out: list[str] = []
     for sc in config.follow.enabled_series():
         kind = RELEASE_KINDS.get(sc.category)
@@ -205,7 +182,7 @@ def build_schedule(
     window_end: datetime,
     limit: int | None = None,
 ) -> Schedule:
-    """The run's schedule from the snapshot's events and the corpus, with ``limit`` applied to each list."""
+    """The run's schedule from the snapshot's events and the corpus, each list cut to ``limit``."""
     start = window_start_time(config.evaluation.window_start)
     points, skipped, skipped_events = scoring_points(
         events, config, window_start=start, window_end=window_end

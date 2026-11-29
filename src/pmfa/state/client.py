@@ -1,17 +1,4 @@
-"""Clients of the state service: an in-process MCP client, a sync bridge, and ``StateClient``.
-
-``connect_in_memory(server)`` opens an in-process MCP client on either SDK line
-and returns plain JSON results. ``SyncBridge`` runs async calls on one
-dedicated event-loop thread, so synchronous code (the controller, tests) can
-use the async client safely, even from inside another running loop.
-
-``StateClient`` has the same method names as ``StateService`` and comes in two
-flavours, so the controller can be configured either way:
-
-- ``StateClient.direct(service)`` calls the service in-process;
-- ``StateClient.mcp(service_or_server)`` calls the MCP tools through the
-  in-memory client and turns the JSON back into the same records.
-"""
+"""Clients of the state service: an in-process MCP client, a sync bridge, and ``StateClient``."""
 
 from __future__ import annotations
 
@@ -81,7 +68,7 @@ class PlainClient:
         self.tools = {tool.name: tool for tool in tools}
 
     async def call_tool(self, name: str, arguments: dict[str, Any] | None = None) -> Any:
-        """Call a tool and return its structured result, unwrapped. Tool errors raise."""
+        """Call a tool and return its structured result, unwrapped."""
         outcome = await self._raw.call_tool(name, arguments or {})
         if outcome.is_error:
             _raise_tool_error(name, outcome.text)
@@ -119,11 +106,7 @@ async def connect_stdio(
 
 
 class SyncBridge:
-    """Runs coroutines on one dedicated event-loop thread (an anyio blocking portal).
-
-    Synchronous code calls ``bridge.call(async_fn, *args)``; it never starts a
-    loop of its own, so it is safe even when the caller's thread already runs one.
-    """
+    """Runs coroutines on one dedicated event-loop thread (an anyio blocking portal)."""
 
     def __init__(self) -> None:
         from anyio.from_thread import start_blocking_portal
@@ -171,11 +154,7 @@ class _McpInvoker:
 
 
 class StateClient:
-    """The state service's operations, called directly or through the MCP server.
-
-    Both flavours take the same arguments and return the same records, and
-    raise ``NotFound``, ``PortUnavailable``, or ``ValueError`` alike.
-    """
+    """The state service's operations, called directly or through the MCP server."""
 
     def __init__(
         self,
@@ -199,10 +178,7 @@ class StateClient:
 
     @classmethod
     def mcp(cls, target: StateService | Any) -> StateClient:
-        """Calls the MCP tools of ``target`` (a server, or a service to build one over).
-
-        Opens an in-memory client on a dedicated loop thread; ``close`` ends it.
-        """
+        """Calls the MCP tools of ``target`` (a server, or a service to build one over)."""
         if isinstance(target, StateService):
             from pmfa.state.server import build_server
 

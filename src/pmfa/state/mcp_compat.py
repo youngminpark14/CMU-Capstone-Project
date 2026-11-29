@@ -1,14 +1,4 @@
-"""Everything that differs between the two MCP Python SDK lines, in one place.
-
-The default environment pins ``mcp`` 1.x (CrewAI requires ``mcp<2``); the
-alternative installs 2.x. The server class is ``MCPServer`` from
-``mcp.server`` on 2.x and ``FastMCP`` from ``mcp.server.fastmcp`` on 1.x; their
-``tool()`` and ``resource()`` decorators match. The clients, the result field
-names, the tool annotations, and the error classes differ, and this module
-smooths those over so the rest of ``pmfa.state`` is line-agnostic.
-
-``mcp`` is imported inside functions, so ``import pmfa`` stays fast.
-"""
+"""Everything that differs between the two MCP Python SDK lines, in one place."""
 
 from __future__ import annotations
 
@@ -41,7 +31,6 @@ def new_server(name: str, *, instructions: str, version: str) -> Any:
     from mcp.server.fastmcp import FastMCP
 
     server = FastMCP(name, instructions=instructions, log_level="WARNING")
-    # FastMCP has no version argument; the low-level server reports this one.
     server._mcp_server.version = version
     return server
 
@@ -58,7 +47,6 @@ def tool_annotations(*, read_only: bool, title: str | None = None) -> Any:
     }
     if not read_only:
         hints["destructiveHint"] = False
-    # Both lines accept the wire (camelCase) names on validation; 2.x renamed the attributes.
     return ToolAnnotations.model_validate(hints)
 
 
@@ -93,7 +81,7 @@ def add_tool(
     description: str,
     annotations: Any,
 ) -> None:
-    """Register ``fn`` as a tool with structured output (same signature on both lines)."""
+    """Register ``fn`` as a tool with structured output."""
     server.add_tool(
         fn,
         name=name,
@@ -114,7 +102,7 @@ def add_resource(
     description: str,
     mime_type: str = "application/json",
 ) -> None:
-    """Register a templated resource (same decorator on both lines)."""
+    """Register a templated resource."""
     server.resource(uri, name=name, title=title, description=description, mime_type=mime_type)(fn)
 
 

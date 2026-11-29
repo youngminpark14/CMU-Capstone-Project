@@ -58,7 +58,6 @@ def test_committed_bls_dates_and_times():
     assert events["employment_situation:2026-11"].scheduled_at == utc(2026, 12, 4, 13, 30)
     assert events["cpi_release:2026-09"].scheduled_at == utc(2026, 10, 14, 12, 30)  # 8:30 a.m. EDT
     assert events["employment_situation:2026-10"].scheduled_at == utc(2026, 11, 6, 13, 30)
-    # 2026 and early 2027 are both there.
     assert "cpi_release:2026-01" in events and "employment_situation:2027-02" in events
 
 

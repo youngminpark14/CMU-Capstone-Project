@@ -1,14 +1,4 @@
-"""The review queue: proposals that wait for a human, and the human's decision.
-
-A proposal routed to the approve tier is saved ``PENDING`` with a review card.
-The human approves, resizes (smaller only), or rejects it with a reason code.
-A proposal expires when the clock passes its ``expires_at`` or when the best
-ask on its side has moved above its edge-preserving bound; an expired or
-already decided proposal cannot be decided, nor can one whose order outcome is
-unknown (``OUTCOME_UNKNOWN``): a review cannot unsend an order. Approval does
-not place anything: the episode re-runs the gate at the current price and
-places the order in a separate step.
-"""
+"""The review queue: proposals that wait for a human, and the human's decision."""
 
 from __future__ import annotations
 
@@ -54,14 +44,7 @@ def build_card(
     routing: Routing,
     passages: Sequence[Passage | RetrievedPassage],
 ) -> ReviewCard:
-    """The card a reviewer reads: event and market, forecast against price, size and cost,
-    the first three passages (in the order given, so pass them ranked) with dates, and why
-    the proposal was routed to a human.
-
-    The forecast shown is the probability that the proposal's side wins, taken
-    from the forecast for its market; the price is the best ask on that side when
-    the proposal was sized.
-    """
+    """The card a reviewer reads for one proposal, with the first three passages as given."""
     p_yes = forecast.market_probabilities.get(proposal.market_ticker)
     if p_yes is None:
         p_side = proposal.forecast_probability
@@ -123,9 +106,7 @@ class ReviewQueue:
         return found
 
     def expired(self, proposal: Proposal, book: OrderBook | None = None) -> bool:
-        """True once the clock is past ``expires_at``, or the best ask on the proposal's
-        side in ``book`` is above its ``edge_bound_price``. A book with no offer on that
-        side does not expire the proposal (the order would simply not fill)."""
+        """True past ``expires_at`` or when the side's best ask exceeds ``edge_bound_price``."""
         if self.clock.now() > proposal.expires_at:
             return True
         if book is None:
@@ -144,13 +125,7 @@ class ReviewQueue:
         book: OrderBook | None = None,
         reviewer: str = "human",
     ) -> Review:
-        """Validate and record a human decision, and set the proposal's status.
-
-        Only a pending, unexpired proposal can be decided (``book``, when given,
-        adds the price check to the time check; a proposal found expired is
-        marked ``EXPIRED``). Approve takes nothing else; resize needs a contract
-        count above zero and below the proposal's; reject needs a reason code.
-        """
+        """Validate and record a human decision, and set the proposal's status."""
         decision = ReviewDecision(decision)
         proposal, status, _ = self.get(proposal_id)
         if status is not ProposalStatus.PENDING:

@@ -47,7 +47,7 @@ def test_minutes_page_parses_with_headings_and_without_footnotes():
     assert page.paragraphs[0] == "October 27\N{EN DASH}28, 2026"  # the meeting dates
     assert "Staff Review and Policymakers' Discussion of Financial Stability" in page.paragraphs
     assert page.paragraphs[1].startswith("A joint meeting of the Federal Open Market Committee")
-    assert not any(p.startswith("1 ") or p == "1" for p in page.paragraphs)  # footnote marker gone
+    assert not any(p.startswith("1 ") or p == "1" for p in page.paragraphs)
 
     item = fed.parse_press_listing(fixture_text("ne-press.json"))[-1]
     assert item.kind == fed.KIND_MINUTES

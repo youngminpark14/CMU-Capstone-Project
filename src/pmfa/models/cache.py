@@ -1,13 +1,4 @@
-"""A content-addressed response cache on disk: one JSON file per key.
-
-The key is a hash of everything that shapes an answer: model, effort,
-max_tokens, system text, user text, and the output schema. Role inputs carry
-``as_of``, so the as-of time is part of the user text and therefore of the key:
-the same question asked at a later time is a different entry, and a backtest
-can never be answered from a cache entry made with later knowledge.
-
-A hit never calls the model. Only validated answers are stored.
-"""
+"""A content-addressed response cache on disk: one JSON file per key."""
 
 from __future__ import annotations
 
@@ -65,7 +56,7 @@ class CachedAnswer(BaseModel):
 
 
 class ResponseCache:
-    """Reads and writes ``<directory>/<key>.json``. Writes are atomic."""
+    """Reads and writes ``<directory>/<key>.json``."""
 
     def __init__(self, directory: str | Path) -> None:
         self.directory = Path(directory)

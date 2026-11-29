@@ -1,37 +1,4 @@
-"""Wire JSON to records: the only place that knows Kalshi's field names.
-
-Facts checked against the live API and the OpenAPI document on 2026-11-25:
-
-- **Prices** are fixed-point dollar strings (``"0.0500"``; responses may carry up
-  to six decimals, which the ``Price`` type rounds to four). **Counts** are
-  fixed-point strings with two decimals (``"14219.15"``) and can be fractional.
-- **Times** are RFC 3339 strings (``"2026-12-09T18:59:00Z"``, sometimes with
-  microseconds); candle period ends are Unix seconds.
-- **Market status** words on the object differ from the list-filter words:
-  ``initialized`` (unopened), ``active`` (open), ``inactive`` (paused),
-  ``closed`` / ``determined`` / ``disputed`` / ``amended`` (trading over, result
-  not final), ``finalized`` (settled). ``result`` is ``""`` until determined,
-  then ``yes`` or ``no`` (``scalar`` exists for scalar markets, mapped to None).
-- **Quotes** use sentinels for an empty side: a YES bid of ``0.0000`` and a YES
-  ask of ``1.0000`` mean nobody is quoting. They are kept as sent;
-  :attr:`Market.mid` already ignores them.
-- **Order book** (``GET /markets/{ticker}/orderbook``): ``{"orderbook_fp":
-  {"yes_dollars": [[price, count], ...], "no_dollars": [...]}}``, bids only,
-  sorted **ascending** (best bid last). An unknown ticker returns empty arrays,
-  not 404. The record lists levels best first, so they are reversed here.
-- **Candles**: the live endpoint names OHLC fields ``open_dollars`` ... and
-  counts ``volume_fp`` / ``open_interest_fp``; the historical endpoint names
-  them ``open`` ... and ``volume`` / ``open_interest``. A period without trades
-  has no ``price`` OHLC (live: keys absent; historical: nulls), only
-  ``previous``. Both shapes are read by the same function.
-- **Positions** (``GET /portfolio/positions``): ``position_fp`` is signed,
-  positive for YES and negative for NO; ``market_exposure_dollars`` is the cost
-  basis of what remains, excluding fees. Market positions carry no event
-  ticker; the event positions in the same response supply it.
-- **Fills** (``GET /portfolio/fills``): direction is ``outcome_side`` (``yes`` /
-  ``no``); ``yes_price_dollars`` and ``no_price_dollars`` give the price on each
-  scale; ``fee_cost`` is the fee in dollars.
-"""
+"""Wire JSON to records: the only place that knows Kalshi's field names."""
 
 from __future__ import annotations
 
@@ -84,10 +51,10 @@ CANDLE_INTERVALS = (1, 60, 1440)
 
 @dataclass(frozen=True)
 class HistoricalCutoff:
-    """``GET /historical/cutoff``: data older than these moments lives on the historical endpoints."""
+    """``GET /historical/cutoff``: data older than these lives on the historical endpoints."""
 
     market_settled_ts: datetime
-    """Markets (and their candles) that settled before this are served by ``/historical/markets``."""
+    """Markets and candles settled before this are served by ``/historical/markets``."""
     trades_created_ts: datetime | None = None
     orders_updated_ts: datetime | None = None
     market_positions_last_updated_ts: datetime | None = None
@@ -97,7 +64,7 @@ class HistoricalCutoff:
 
 
 def decimal(value: Any) -> Decimal:
-    """A fixed-point string (or JSON number) as a Decimal. Floats go through ``str``."""
+    """A fixed-point string (or JSON number) as a Decimal."""
     if isinstance(value, Decimal):
         return value
     if isinstance(value, bool) or value is None:
@@ -115,7 +82,7 @@ def optional_decimal(value: Any) -> Decimal | None:
 
 
 def price(value: Any) -> Decimal | None:
-    """A dollar price string as a Decimal, or None when absent. Range-checked by the records."""
+    """A dollar price string as a Decimal, or None when absent."""
     return optional_decimal(value)
 
 
@@ -225,7 +192,7 @@ def parse_market(obj: Json) -> Market:
 
 
 def parse_event(obj: Json, markets: Iterable[Market] | None = None) -> Event:
-    """One event object. ``markets`` replaces the nested ``markets`` list when given."""
+    """One event object."""
     if markets is None:
         markets = [parse_market(m) for m in obj.get("markets") or []]
     ordered = sorted(markets, key=lambda m: (m.close_time, m.ticker))
@@ -241,11 +208,7 @@ def parse_event(obj: Json, markets: Iterable[Market] | None = None) -> Event:
 
 
 def event_markets(body: Json) -> list[Market]:
-    """The markets of a ``GET /events/{ticker}`` response.
-
-    With ``with_nested_markets=true`` they sit under ``event.markets`` and the
-    top-level ``markets`` is empty; without it, the reverse.
-    """
+    """The markets of a ``GET /events/{ticker}`` response."""
     nested = (body.get("event") or {}).get("markets") or []
     top = body.get("markets") or []
     return [parse_market(m) for m in (nested or top)]
@@ -328,7 +291,7 @@ def parse_candles(body: Json, ticker: str, interval_minutes: int) -> list[Candle
     return sorted(candles, key=lambda c: c.end_ts)
 
 
-# -- portfolio (private endpoints; shapes from the OpenAPI document)
+# -- portfolio (private endpoints)
 
 
 def _event_for(ticker: str, event_tickers: Iterable[str]) -> str:
@@ -340,11 +303,7 @@ def _event_for(ticker: str, event_tickers: Iterable[str]) -> str:
 
 
 def parse_position(obj: Json, event_ticker: str) -> Position | None:
-    """One ``market_positions`` entry; None when the net position is zero.
-
-    ``position_fp`` is signed (YES positive). Fractional holdings are truncated
-    toward zero, since v1 trades whole contracts.
-    """
+    """One ``market_positions`` entry; None when the net position is zero."""
     signed = count(obj.get("position_fp"))
     contracts = int(abs(signed))
     if contracts == 0:

@@ -1,4 +1,4 @@
-"""The outcome resolver on a paper account: what it settles, including a position traded back to flat."""
+"""The outcome resolver on a paper account, including a position traded back to flat."""
 
 from __future__ import annotations
 
@@ -49,7 +49,7 @@ def test_a_position_netted_to_flat_is_still_settled(data_config: Config) -> None
     settled = {t: (r, at) for t, r, at in store.list_settlements()}
     assert f"{FED}-H0" in settled
 
-    # The trade rows the runner builds now carry the result, so P&L matches the account.
+    # Trade rows that carry the settled result, as the runner builds them.
     rows = [
         TradeRow(
             episode_id="ep",

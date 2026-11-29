@@ -98,7 +98,7 @@ def test_open_market_with_fractional_counts() -> None:
     assert market.result is None and market.settled_at is None
     assert market.close_time == datetime(2026, 12, 9, 18, 59, tzinfo=UTC)
     assert market.price_ranges[0].step == Decimal("0.0100")
-    assert market.volume % 1 != 0  # lifetime volume is fractional on this market
+    assert market.volume % 1 != 0
     assert market.yes_bid is not None and market.yes_ask is not None
     assert market.yes_bid < market.yes_ask
 

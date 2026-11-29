@@ -88,7 +88,7 @@ def test_build_runs_both_halves_with_defaults(calls: dict, tmp_path: Path) -> No
     assert snapshot["path"] == tmp_path / "data" / "snapshot" / "snapshot.sqlite"
     assert snapshot["series"] == [FED, CPI]
     assert snapshot["minute_days"] is None
-    assert "CPI-2026-07" in result.output  # the manual BLS releases are listed
+    assert "CPI-2026-07" in result.output
     assert "snapshot: KXFEDDECISION: 3 event(s)" in result.output
     assert "events 3" in result.output
 

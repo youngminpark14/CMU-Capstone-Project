@@ -1,9 +1,4 @@
-"""What a role sees of the trigger: a price move reaches the roles with no number.
-
-No role may see the price of a market it forecasts. A price-move trigger's
-detail names the move in prices, so these tests put distinctive prices in the
-detail and check that none of them reaches the brief, or any role's input.
-"""
+"""What a role sees of the trigger: a price move reaches the roles with no number."""
 
 from __future__ import annotations
 
@@ -29,7 +24,7 @@ from .support import (
 )
 
 PRICES = ("0.37", "0.4142", "4.4c")
-"""The numbers in the detail. None of them appears in the fixtures' prices or texts."""
+"""The numbers in the detail."""
 
 DETAIL = f"{H0} YES mid moved 4.4c within 30 min (at 15:05 UTC), from 0.37 to 0.4142"
 
@@ -83,7 +78,7 @@ def test_no_role_in_a_price_move_episode_is_shown_the_prices_in_its_trigger():
         )
         record = controller.run(move)
     check_trace(record)
-    assert record.forecast is not None  # the roles were called on the price move
+    assert record.forecast is not None
     calls = [c for c in world.models.calls if c.episode_id == record.episode_id]
     assert calls
     assert [c.task for c in calls if leaked(c.payload.model_dump_json())] == []

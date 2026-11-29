@@ -1,10 +1,4 @@
-"""Role runners: turn a role task and its input record into one backend call.
-
-Two runners sit behind one interface. ``CrewAIRunner`` runs each role as a
-single-agent CrewAI kickoff; ``DirectRunner`` renders the same text itself and
-calls the backend. Both send byte-identical system and user text, so the
-choice between them changes nothing a cassette or the cache can see.
-"""
+"""Role runners: turn a role task and its input record into one backend call."""
 
 from __future__ import annotations
 

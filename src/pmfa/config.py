@@ -1,10 +1,4 @@
-"""One typed configuration: every limit, threshold, source, model assignment, and followed series.
-
-Behavior changes are diffs of ``pmfa.toml``. Secrets are never configuration:
-they are read from the environment, and only the variable *names* live here.
-The configuration is validated when it is loaded, including that the caps are
-consistent with each other.
-"""
+"""One typed configuration: limits, thresholds, sources, models, and followed series."""
 
 from __future__ import annotations
 
@@ -44,11 +38,9 @@ class SeriesConfig(Section):
     shrinkage: float = 0.5
     """How far the forecast is pulled toward the market price: 0 keeps it, 1 replaces it."""
     spot_product: str = ""
-    """A Coinbase product id such as ``BTC-USD``. When set, ``pmfa ask`` reads its live price as
-    primary evidence for the series (``world/evidence/spot.py``)."""
+    """A Coinbase product id such as ``BTC-USD``."""
     feeds: list[str] = []
-    """RSS or Atom feeds read as secondary evidence while the series is followed, as
-    ``sources.feeds`` are (``pmfa ask`` switches the asked series on)."""
+    """RSS or Atom feeds read as secondary evidence while the series is followed."""
 
 
 class FollowConfig(Section):
@@ -126,14 +118,12 @@ class SourcesConfig(Section):
     federal_reserve: bool = True
     bls: bool = True
     user_agent: str = "pmfa-research-client/0.1"
-    """Sent to source sites. Generic on purpose: no personal contact details."""
+    """User-Agent sent to source sites."""
     min_seconds_between_requests: float = 2.0
     manual_dir: str = "data/manual"
-    """Hand-downloaded releases go here when a site refuses automated clients."""
+    """Directory of hand-downloaded source releases."""
     feeds: list[str] = []
-    """RSS or Atom feed URLs the live modes poll as secondary evidence (``world/evidence/feed.py``).
-    Empty by default: nothing is fetched unless a feed is listed. A feed whose host is a primary
-    source of a series is refused, so a feed never becomes a primary origin."""
+    """RSS or Atom feed URLs the live modes poll as secondary evidence."""
     coinbase_url: str = "https://api.exchange.coinbase.com"
     """Coinbase's public market-data API, read for a series' ``spot_product`` (no key)."""
 
@@ -154,13 +144,11 @@ class RetrievalConfig(Section):
     near_duplicate_similarity: float = 0.92
     """Cosine similarity at which two passages of the same origin are one candidate in ranking."""
     origin_copy_overlap: float = 0.92
-    """Share of the smaller body's 5-word shingles found in the larger at which two documents are
-    one origin (one is a copy of the other). Measured on the real corpus: distinct releases built
-    on one template reach 0.89, a copy with one word in a hundred edited keeps 0.95."""
+    """Share of shared 5-word shingles at which two documents count as one origin."""
     ledger_k: int = 5
     ranking: Literal["recency_origin", "similarity"] = "recency_origin"
     embedder: Literal["hashing", "minilm"] = "hashing"
-    """``hashing`` is deterministic and needs no download; ``minilm`` is the local ONNX sentence model."""
+    """``hashing`` is deterministic and offline; ``minilm`` is a local ONNX sentence model."""
 
 
 class ModelAssignment(Section):
@@ -177,16 +165,7 @@ class ModelInfo(Section):
 
 
 class ModelsConfig(Section):
-    """Which model answers for each role, what each costs, and how the API is reached.
-
-    The slots follow how much reasoning a role's answer needs. Opus 5.5 does the reasoning
-    that sets a forecast: the Critic's first-level scoring, which every deeper probability
-    is conditional on, and the one-call baselines it is compared with. Sonnet 5.5 does the
-    middle work: the Critic's deeper, narrower scoring, writing scenarios, and the fast
-    path's two short calls (one writes scenarios, one scores them). Haiku 5.5 does the
-    sorting: matching a document to an event, planning queries and selecting passages.
-    See decision 0046.
-    """
+    """Which model answers for each role, what each costs, and how the API is reached."""
 
     slots: dict[ModelSlot, ModelAssignment] = {
         ModelSlot.MONITOR: ModelAssignment(model="claude-haiku-5-5", effort="low", max_tokens=4000),
@@ -227,8 +206,7 @@ class ModelsConfig(Section):
     }
     api_key_env: str = "ANTHROPIC_API_KEY"
     refusal_fallback: Literal["default", "off"] = "default"
-    """Server-side fallback when a model declines a request. The serving model is recorded per
-    call. A backtest forces it off (``pmfa.world.backtest.backtest_config``)."""
+    """Server-side fallback when a model declines a request."""
     request_timeout_seconds: float = 180.0
     roles_runner: Literal["auto", "crewai", "gateway"] = "auto"
     """``auto`` runs roles through CrewAI when it is installed, else calls the gateway directly."""
@@ -237,7 +215,7 @@ class ModelsConfig(Section):
 class BudgetConfig(Section):
     max_calls_per_episode: int = 30
     max_seconds_per_episode: float = 90.0
-    """Applies in live modes. Backtests use the call budget alone."""
+    """Applies in live modes."""
     max_usd_per_episode: Decimal = Decimal("2.00")
     max_usd_per_run: Decimal = Decimal("100.00")
 
@@ -298,7 +276,7 @@ class StageConfig(Section):
 
 class ExecutionConfig(Section):
     notional_bankroll: Decimal = Decimal("1000")
-    """Bankroll in backtest and shadow. Demo mode uses the subaccount's balance."""
+    """Bankroll in backtest and shadow."""
     backtest_latency_seconds: int = 60
     backtest_volume_share: Decimal = Decimal("0.10")
     backtest_liquidity_window_minutes: int = 60
@@ -318,8 +296,7 @@ class KalshiConfig(Section):
 
 class StateConfig(Section):
     transport: Literal["mcp", "direct"] = "mcp"
-    """How the controller reaches the roles' shared state (tree nodes, beams, rejections):
-    through the MCP state server in process, or by calling the state service directly."""
+    """``mcp`` reaches shared state via the in-process MCP server; ``direct`` calls the service."""
 
 
 class EvaluationConfig(Section):
@@ -430,7 +407,6 @@ class Config(Section):
         if not (0 < self.execution.backtest_volume_share <= 1):
             problems.append("execution.backtest_volume_share must be in (0, 1]")
         if self.execution.backtest_latency_seconds < 0:
-            # A negative latency would price fills from candles before the as-of time.
             problems.append("execution.backtest_latency_seconds cannot be negative")
         tickers = [s.ticker for s in self.follow.series]
         if len(set(tickers)) != len(tickers):
@@ -459,11 +435,7 @@ class Config(Section):
         return self
 
     def full_tree_calls(self) -> int:
-        """Most generator plus critic calls a full tree can make at depth 3.
-
-        One parent at the first level, then the beam plus the protected slot at
-        each of the next two, with one generator and one critic call per parent.
-        """
+        """Most generator plus critic calls a full tree can make at depth 3."""
         parents = 1 + 2 * (self.forecast.beam_width + 1)
         return 2 * parents
 
@@ -483,12 +455,7 @@ def _merge(base: dict[str, Any], extra: dict[str, Any]) -> dict[str, Any]:
 
 
 def load_config(path: str | Path | None = None, overrides: dict[str, Any] | None = None) -> Config:
-    """Load and validate the configuration.
-
-    Order: built-in defaults, then the TOML file (``path``, else ``$PMFA_CONFIG``,
-    else ``./pmfa.toml`` when it exists), then ``overrides``.
-    """
-    # An empty variable (as in an unedited copy of .env.example) means "not set".
+    """Load and validate the configuration."""
     chosen = path or os.environ.get(CONFIG_ENV) or None
     if chosen is None and Path(DEFAULT_CONFIG_FILE).exists():
         chosen = DEFAULT_CONFIG_FILE

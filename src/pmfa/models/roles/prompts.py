@@ -1,15 +1,4 @@
-"""Prompt text for every role task, shared by both runners.
-
-The user text carries the task's instructions, the input record as JSON, and the
-untrusted evidence text (passage text and the trigger's excerpt) in delimited
-blocks outside the JSON. Each block's tag is a hash of its own text, so a
-passage cannot contain its own closing delimiter.
-
-The final system and user texts are wrapped the way CrewAI 1.15 wraps a
-single-agent kickoff (role-playing system text; "Current Task: ..." user text),
-so the CrewAI runner and the direct runner send byte-identical text, and cache
-keys and cassettes recorded under one work under the other. A test asserts it.
-"""
+"""Prompt text for every role task, shared by both runners."""
 
 from __future__ import annotations
 
@@ -22,12 +11,11 @@ from pmfa.models.roles.specs import INSTRUCTIONS, RoleSpec, role_for
 from pmfa.records.base import Record
 from pmfa.records.roles import TASKS, RoleTask
 
-# CrewAI 1.15.45's "role_playing" and "task_no_tools" slices (crewai/translations/en.json).
+# CrewAI's role-playing system template and no-tools user template.
 _SYSTEM_TEMPLATE = "You are {role}. {backstory}\nYour personal goal is: {goal}"
 _USER_TEMPLATE = "\nCurrent Task: {input}\n\nProvide your complete response:"
 
-# CrewAI substitutes these placeholders anywhere in the kickoff text, deleting them.
-# Untrusted text could carry them, so they are defused before either runner sees the text.
+# Placeholders CrewAI substitutes in kickoff text; defused in every task text.
 _CREWAI_PLACEHOLDERS = ("{tools}", "{tool_names}")
 
 
@@ -79,10 +67,7 @@ def _defuse(text: str) -> str:
 
 
 def task_text(task: RoleTask, payload: Record, repair: Repair | None = None) -> str:
-    """The task's own text: instructions, the input record as JSON, evidence blocks, and any repair note.
-
-    This is what the CrewAI runner passes to ``Agent.kickoff``.
-    """
+    """The task text: instructions, input record as JSON, evidence blocks, and any repair note."""
     spec = TASKS[task]
     if not isinstance(payload, spec.input_type):
         raise TypeError(

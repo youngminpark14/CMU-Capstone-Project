@@ -1,9 +1,4 @@
-"""The SQLite schema of the state database.
-
-Every record is stored whole as JSON text, next to the few columns needed to
-find it. Times in columns are fixed-width UTC text, so string order is time
-order. ``schema_version`` lets a later version refuse, or migrate, an older file.
-"""
+"""The SQLite schema of the state database."""
 
 from __future__ import annotations
 
@@ -112,7 +107,7 @@ CREATE TABLE IF NOT EXISTS flags (
 
 
 def time_text(moment: datetime) -> str:
-    """The storage form of a time. Refuses naive times so a comparison is never ambiguous."""
+    """The storage form of a time."""
     if moment.tzinfo is None or moment.utcoffset() is None:
         raise ValueError(f"naive datetime {moment!r}: the state store holds timezone-aware times")
     return moment.astimezone(UTC).strftime(TIME_FORMAT)

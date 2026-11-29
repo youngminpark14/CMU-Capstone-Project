@@ -1,14 +1,4 @@
-"""``pmfa backtest`` and ``pmfa report``: run or plan a backtest, then build and publish its report.
-
-``pmfa backtest`` writes a run directory under ``config.paths.runs_dir``
-(``runs/``, ignored by git) named ``<date>-<run name>``. ``--dry-run`` makes no
-model call and prints the plan with its dollar estimate. Without an Anthropic
-API key, the systems that need a model are recorded as not run and only the
-market is scored. ``pmfa report RUN_DIR`` builds ``report.md`` and its figures;
-``--publish NAME`` copies the committed artifact set to ``evaluation/runs/NAME``.
-
-Imports happen inside the commands, so ``pmfa --help`` stays fast.
-"""
+"""``pmfa backtest`` and ``pmfa report``: run or plan a backtest, then build its report."""
 
 from __future__ import annotations
 

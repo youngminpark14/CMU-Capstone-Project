@@ -1,53 +1,4 @@
-"""Federal Reserve evidence: FOMC statements, FOMC minutes and speeches.
-
-Reuse terms (https://www.federalreserve.gov/disclaimer.htm, read 2026-11-25):
-"Unless otherwise indicated, information on Board's website is in the public
-domain" and "may be copied and distributed without permission." The same page
-asks: "Please cite to the Board as the source of the information." Logos and
-seals may not be reproduced without written permission, and material marked as
-belonging to a non-Board source needs that source's permission. This project
-credits the Board of Governors of the Federal Reserve System and commits only
-short excerpts of Board pages as test fixtures.
-
-Where the documents are listed
-------------------------------
-The pages behind https://www.federalreserve.gov/newsevents/pressreleases.htm and
-https://www.federalreserve.gov/newsevents/speeches.htm load their rows from two
-JSON files, which are the listing sources used here:
-
-- ``/json/ne-press.json``: every press release, newest first, with ``d`` (the
-  date and time), ``t`` (title), ``pt`` (press-release type) and ``l`` (path);
-- ``/json/ne-speeches.json``: every speech, with ``d``, ``t``, ``s`` (speaker),
-  ``lo`` (venue) and ``l`` (path). Rows with a ``stub`` and no ``l`` are repeat
-  deliveries of an earlier text and are skipped.
-
-Both files start with a UTF-8 byte-order mark and end with an ``updateDate``
-object. The RSS feeds (``/feeds/press_monetary.xml``, ``/feeds/speeches.xml``)
-carry the same times but only the 15 newest items, so they add nothing the JSON
-does not and are not fetched. Testimony is not collected (the spec names
-statements, minutes and speeches).
-
-Publication time
-----------------
-``published_at`` is the listing's ``d``, read as America/New_York wall-clock
-time (checked against the RSS ``pubDate`` of the same items: identical for all
-30 newest press releases and speeches on 2026-11-24). Only rows from before
-about 2015 have a date without a time. For those the page's own
-"For release at 2:00 p.m. EDT" line applies if it has one, then the documented
-release time of the kind (2:00 p.m. Eastern for statements and minutes), and
-for a speech with no time anywhere, the last second of its day, so a document is
-never read earlier than it was out.
-
-What a Document holds
----------------------
-``doc_id`` is ``fed:`` plus the page's file name (``fed:monetary20261028a``,
-``fed:fomcminutes20261028``, ``fed:waller20261110a``). ``text`` starts with the
-title (and, for a speech, the speaker and the venue), followed by the body
-paragraphs separated by blank lines. Footnotes, share links, figures and the
-press office's contact line are left out. Minutes are a listing row that points
-at a short press release; the Document is the full minutes page at
-``/monetarypolicy/fomcminutesYYYYMMDD.htm`` (the date is the meeting's last day).
-"""
+"""Federal Reserve evidence: FOMC statements, FOMC minutes and speeches."""
 
 from __future__ import annotations
 
@@ -95,9 +46,9 @@ class FedItem:
     title: str
     url: str
     published_at: datetime
-    """UTC. See the module docstring for which time applies."""
+    """UTC."""
     time_known: bool
-    """False when the listing gave a date only (the time is then a documented default)."""
+    """False when the listing gave a date only and the time is a default."""
     speaker: str = ""
     location: str = ""
 
@@ -107,7 +58,7 @@ def _clean(value: str) -> str:
 
 
 def parse_listing_time(d: str, *, kind: str) -> tuple[datetime, bool]:
-    """``'10/28/2026 2:00:00 PM'`` (Eastern) to UTC. A date alone gets the default for ``kind``."""
+    """``'10/28/2026 2:00:00 PM'`` (Eastern) to UTC."""
     d = d.strip()
     if " " in d:
         naive = datetime.strptime(d, "%m/%d/%Y %I:%M:%S %p")
@@ -141,7 +92,6 @@ def parse_press_listing(text: str) -> list[FedItem]:
             meeting_end = datetime.strptime(
                 f"{last_month or first_month} {last_day} {year}", "%B %d %Y"
             ).date()
-            # The press release is a pointer; the minutes text is on the meeting's own page.
             url = f"{BASE}/monetarypolicy/fomcminutes{meeting_end:%Y%m%d}.htm"
         elif _STATEMENT_TITLE.search(title):
             kind = KIND_STATEMENT
@@ -154,7 +104,7 @@ def parse_press_listing(text: str) -> list[FedItem]:
 
 
 def parse_speech_listing(text: str) -> list[FedItem]:
-    """Speeches from ``ne-speeches.json``, oldest first. Repeat rows (no page of their own) are skipped."""
+    """Speeches from ``ne-speeches.json``, oldest first."""
     items: list[FedItem] = []
     for row in _json_rows(text):
         if not row.get("l"):
@@ -216,10 +166,10 @@ def _body_paragraphs(container: Tag) -> list[str]:
                 continue
             classes = node.get("class") or []
             if node.name == "hr":
-                in_footnotes = True  # everything after the rule is footnotes
+                in_footnotes = True
             elif node.name == "p":
                 if node.select_one("span.__cf_email__"):
-                    continue  # the press office's contact line
+                    continue
                 first = next(
                     (
                         c
@@ -267,19 +217,13 @@ def _body_paragraphs(container: Tag) -> list[str]:
 
 
 def parse_fed_page(markup: str) -> FedPage:
-    """Parse a press release, speech or minutes page into title, header facts and paragraphs.
-
-    Three templates are handled (all seen on 2026-11-24): a press release or a
-    speech has ``div#article`` with a ``div.heading`` (date, title, release time
-    or speaker and venue) followed by the body column; minutes have the title and
-    body directly in ``div#article``.
-    """
+    """Parse a press release, speech or minutes page into title, header facts and paragraphs."""
     soup = BeautifulSoup(markup, "lxml")
     article = soup.select_one("#article")
     if article is None:
         raise ValueError("no #article container: not a known federalreserve.gov page")
     for marker in article.select('a[href^="#fn"], a[href^="#f"]'):
-        marker.decompose()  # footnote markers and "Return to text" links
+        marker.decompose()
     for sup in article.find_all("sup"):
         if sup.get_text(strip=True).isdigit():
             sup.decompose()
@@ -329,12 +273,7 @@ def doc_id_for(url: str) -> str:
 
 
 def build_document(item: FedItem, page: FedPage) -> Document:
-    """A Document from a listing row and its parsed page.
-
-    The publish time is the listing's when it had a time; otherwise the page's
-    printed release time; otherwise the kind's documented default (already in
-    ``item.published_at``).
-    """
+    """A Document from a listing row and its parsed page."""
     published_at = item.published_at
     if not item.time_known and (printed := page_release_time(page)) is not None:
         published_at = printed
@@ -365,11 +304,7 @@ class FedSource:
         self._fetcher = fetcher
 
     def list_items(self, start: datetime, end: datetime, *, refresh: bool = False) -> list[FedItem]:
-        """Statements, minutes and speeches with ``start <= published_at <= end``, oldest first.
-
-        ``refresh=True`` re-reads both listings from the site (the live poller);
-        otherwise a listing fetched before is read from the cache.
-        """
+        """Statements, minutes and speeches with ``start <= published_at <= end``, oldest first."""
         items, failures = self._list(start, end, refresh=refresh)
         if failures:
             raise failures[0][1]
@@ -394,18 +329,12 @@ class FedSource:
         return sorted(window, key=lambda i: (i.published_at, i.url)), failures
 
     def fetch_document(self, item: FedItem) -> Document:
-        """Fetch and parse one page. Raises :class:`FetchError` if the page is not there."""
+        """Fetch and parse one page."""
         page = parse_fed_page(self._fetcher.get(item.url).text)
         return build_document(item, page)
 
     def refetch(self, document: Document) -> Document:
-        """``document``'s page fetched again from the site (not the cache) and rebuilt the same way.
-
-        The listing facts the text needs (title, speaker, venue) are read back
-        from the stored text's first block, so an unchanged page gives an
-        identical text and content hash. Raises :class:`FetchError` when the page
-        cannot be fetched and ``ValueError`` when it no longer parses as a page.
-        """
+        """``document``'s page fetched again from the site, not the cache, and rebuilt."""
         head = document.text.split("\n\n", 1)[0].split("\n")
         speech = document.kind == KIND_SPEECH
         item = FedItem(
@@ -429,12 +358,7 @@ class FedSource:
         refresh: bool = False,
         skip: frozenset[str] = frozenset(),
     ) -> FetchReport:
-        """Every document in the window. A page or a listing that fails is reported, not fatal.
-
-        A listing that cannot be fetched (the site is down, a 503) is one line in
-        ``failures``; the other listing is still read. ``skip`` holds doc ids
-        already in a store; their pages are not fetched.
-        """
+        """Every document in the window."""
         report = FetchReport()
         items, listing_failures = self._list(start, end, refresh=refresh)
         report.failures += [f"{url}: {exc}" for url, exc in listing_failures]

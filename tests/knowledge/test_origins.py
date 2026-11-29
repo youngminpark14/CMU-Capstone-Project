@@ -18,9 +18,7 @@ from pmfa.knowledge.retriever import ChromaKnowledge
 from pmfa.records.evidence import Document
 from tests.knowledge.conftest import AS_OF, FED_STATEMENT, WIRE_ARTICLE, config, doc
 
-# Two invented monthly releases on one template: the boilerplate is word for word
-# the same, the month, the numbers and the lede differ. Like real successive
-# releases, most of the text is shared.
+# Two invented monthly releases on one template: same boilerplate, different lede and numbers.
 BOILERPLATE = """This news release presents statistics from the monthly survey of retail prices. The survey covers food, energy, shelter, apparel, transportation, medical care, recreation, education and communication, and other goods and services purchased by urban households.
 
 Seasonal adjustment removes the effect of price changes that normally occur at the same time and in about the same magnitude every year, such as price movements resulting from changing climatic conditions, production cycles, model changeovers, and holidays. Seasonal factors are revised each year with the release of January data and five years of seasonally adjusted data are recalculated.
@@ -49,7 +47,7 @@ AUGUST = release(
 
 
 def syndicated() -> list[Document]:
-    """The wire story run twice more: once verbatim, once with a new headline and its last paragraph cut."""
+    """The wire story run twice more: once verbatim, once retitled with its last paragraph cut."""
     paragraphs = WIRE_ARTICLE.split("\n\n")
     return [
         doc(
@@ -159,7 +157,7 @@ def test_two_releases_on_one_template_are_two_origins(knowledge: ChromaKnowledge
     assert (origin.origin_id, origin.url) == ("rpi-2026-08", "https://bls.gov/rpi-2026-08")
     assert origin.published_at == august.published_at
 
-    # Their document vectors are as close as copies would be: the old rule merged them.
+    # Their document vectors are as close as copies would be.
     vectors = knowledge.index.embed([july.text, august.text])
     vectors /= np.linalg.norm(vectors, axis=1, keepdims=True)
     assert float(vectors[0] @ vectors[1]) >= config().retrieval.near_duplicate_similarity

@@ -284,7 +284,7 @@ class FakeKnowledge:
 
 
 class FakeExchange:
-    """Serves one event with two markets; everything else is not needed by the service."""
+    """An exchange that serves one event with two markets."""
 
     def get_event(self, event_ticker: str) -> Event:
         from pmfa.errors import NotFound

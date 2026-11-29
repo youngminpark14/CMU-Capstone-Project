@@ -1,11 +1,4 @@
-"""Fixtures for the command tests: a data directory, a config file naming it, and a patched world.
-
-``live`` points ``$PMFA_CONFIG`` at a file whose ``paths.data_dir`` is under
-``tmp_path`` and replaces ``pmfa.live.session.build_world`` with the small
-recorded world of ``tests.live.support``: its state database and checkpoints
-are files in that directory, so two ``CliRunner`` invocations share them the way
-two processes would. ``live.start`` sets the clock of the next world built.
-"""
+"""Fixtures for command tests: a data directory, a config file naming it, a patched world."""
 
 from __future__ import annotations
 

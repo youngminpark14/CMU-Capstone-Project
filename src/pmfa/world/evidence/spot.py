@@ -1,32 +1,4 @@
-"""A price snapshot from Coinbase's public market data, as one evidence document.
-
-``pmfa ask`` reads it for a series that names a ``spot_product`` (the Bitcoin
-series names ``BTC-USD``). Three requests through the polite fetcher, each
-fresh (``refresh=True``), no key:
-
-- ``GET /products/{product}/ticker``: the last trade's price and time;
-- ``GET /products/{product}/candles?granularity=60``: one-minute rows
-  ``[time, low, high, open, close, volume]``, newest first, ``time`` the start
-  of the minute in epoch seconds;
-- the same with ``granularity=3600``: hourly rows.
-
-The document says in plain sentences what a forecaster of an hourly price market
-needs: the last price; the price 15 minutes, 60 minutes and 24 hours earlier
-with the change; the high and low of the last hour and the last day; how much
-the price moves a minute, scaled to 5, 15, 30 and 60 minutes, with the odds a
-trendless walk at that rate gives for levels half, one and two such moves away
-(a first live trial put a price already above its strike well below even odds
-of staying there, on the strength of the day's news); and the closes at
-five-minute steps over the last hour. It uses the words a query about the market
-would (Bitcoin, BTC, price, U.S. dollars), since the default embedder matches
-words. Its ``published_at`` is the clock's time after the last read, so nothing
-in it postdates it, and rows dated after that time are left out.
-
-The price of one exchange is not the market's settlement price: Kalshi's Bitcoin
-markets resolve on CF Benchmarks' Bitcoin Real-Time Index, an average over
-several exchanges, and the document says so. The market's own price is never in
-it: a role must not see it.
-"""
+"""A price snapshot from Coinbase's public market data, as one evidence document."""
 
 from __future__ import annotations
 
@@ -50,7 +22,7 @@ if TYPE_CHECKING:
 COINBASE_SOURCE = "coinbase.com"
 SPOT_KIND = "spot_price"
 NAMES = {"BTC": "Bitcoin"}
-"""The plain name of the one configured base currency; another product is named by its code."""
+"""Plain names of base currencies; any other is named by its code."""
 
 
 class SpotError(PmfaError):
@@ -121,11 +93,7 @@ def _day(moment: datetime) -> str:
 
 
 def snapshot_document(fetcher: Fetcher, product: str, *, base_url: str, clock: Clock) -> Document:
-    """The live price snapshot of ``product`` as a Document (see the module docstring).
-
-    Raises ``FetchError`` when Coinbase cannot be reached or refuses, and
-    :class:`SpotError` when its answer lacks what the snapshot needs.
-    """
+    """The live price snapshot of ``product`` as a Document."""
     base = base_url.rstrip("/")
     ticker_url = f"{base}/products/{product}/ticker"
     ticker = _json(fetcher, ticker_url)
@@ -179,8 +147,7 @@ def snapshot_document(fetcher: Fetcher, product: str, *, base_url: str, clock: C
                 f"Over the last {label} the {name} price ranged from a low of {_money(low)} to "
                 f"a high of {_money(high)} U.S. dollars."
             )
-    # Complete minutes of the last hour (not the one still forming), and a return only between
-    # minutes 60 seconds apart: Coinbase leaves out a minute with no trades.
+    # One-minute returns over the last hour's complete minutes, only between minutes 60 s apart.
     hour = [row for end, row in minutes if now - timedelta(minutes=60) <= end <= now]
     returns = [
         float(b.close / a.close - 1)

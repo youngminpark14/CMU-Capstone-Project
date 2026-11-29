@@ -1,15 +1,4 @@
-"""Forecast engine: outcome spaces, the scenario tree, checks, beam search, the protected
-slot, and aggregation.
-
-It turns an event, its evidence and a ``Models`` port into a ``Forecast`` and does
-no I/O of its own. Entry points:
-
-- ``build_outcome_space``, ``event_brief`` (``outcomes``);
-- ``levels``, ``is_fast_path`` (``levels``);
-- ``ForecastEngine`` with ``run`` / ``start`` / ``step`` / ``done`` / ``finish`` (``engine``);
-- ``ForecastRequest``, ``SearchState``, ``ForecastResult``, ``EvidenceBatch`` (``types``);
-- ``confidence`` (``aggregate``), ``pruning_audit`` (``audit``).
-"""
+"""Forecast engine: outcome spaces, scenario tree, checks, beam search, aggregation."""
 
 from __future__ import annotations
 

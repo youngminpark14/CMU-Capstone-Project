@@ -158,16 +158,14 @@ def test_get_candles_clamps_end_to_the_clock(store: SnapshotStore, config: Confi
 
 
 def test_order_book_and_liquidity_worked_example(store: SnapshotStore, config: Config) -> None:
-    # Clock 12:31. Latest candle: the 12:30 minute (bid 0.50, ask 0.52).
-    # Trailing 60 minutes (11:31, 12:31]: 100 + 50 + 30 = 180 contracts; 10% -> 18.
+    # At 12:31: last candle 12:30 (bid 0.50, ask 0.52); last hour 100 + 50 + 30 = 180, 10% is 18.
     exchange = at(store, config, T0 + 31 * M)
     book = exchange.get_order_book(A)
     assert book.as_of == T0 + 31 * M
     assert [(lvl.price, lvl.contracts) for lvl in book.yes_bids] == [(Decimal("0.50"), 18)]
     assert [(lvl.price, lvl.contracts) for lvl in book.no_bids] == [(Decimal("0.48"), 18)]
     assert book.best_ask(Side.YES).price == Decimal("0.52")
-    # Dollars traded, on each side's scale: YES 100*0.43 + 50*0.44 + 30*0.51 = 80.30;
-    # NO 100*0.57 + 50*0.56 + 30*0.49 = 99.70.
+    # YES 100*0.43 + 50*0.44 + 30*0.51 = 80.30; NO 100*0.57 + 50*0.56 + 30*0.49 = 99.70.
     assert exchange.liquidity_dollars(A, Side.YES) == Decimal("80.30")
     assert exchange.liquidity_dollars(A, Side.NO) == Decimal("99.70")
 

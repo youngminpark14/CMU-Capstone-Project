@@ -1,4 +1,4 @@
-"""``pmfa halt``, ``pmfa stage``, ``pmfa config``, ``pmfa report-status``, ``pmfa resolve``, ``pmfa state-server``."""
+"""The halt, stage, config, report-status, resolve and state-server commands."""
 
 from __future__ import annotations
 
@@ -110,7 +110,7 @@ def test_a_halt_sets_every_flag_before_any_exchange_and_survives_missing_demo_ke
     monkeypatch.setattr(session_module, "build_world", build)
     result = runner.invoke(app, ["halt", "--reason", "no keys here"])
     assert result.exit_code == 0, result.output
-    # Both flags were set before the first world (and so the first exchange client) was built.
+    # Both flags were set before the first world was built.
     assert seen and all(shadow and demo for _, shadow, demo in seen)
     assert halted_in(live, RunMode.SHADOW) and halted_in(live, RunMode.DEMO)
     assert "demo: the flag is set; open orders were not cancelled" in result.output
@@ -145,7 +145,7 @@ def test_stage_advance_refuses_an_unmet_benchmark_and_demote_records_why(live):
 
 
 def tiny_backtest(root: Path) -> Path:
-    """The evaluation tests' tiny scripted backtest (scoring pass only); returns its run directory."""
+    """Run a tiny scripted backtest (scoring pass only) and return its run directory."""
     from pmfa.evaluation.backtest import run_backtest
     from tests.evaluation.backtest.support import build_data, make_config, scripted
 

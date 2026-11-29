@@ -107,7 +107,7 @@ def test_the_manifest_identifies_the_data_and_a_dirty_tree(
     manifest = run_backtest(data_config, run_dir=run_dir, systems=["market"])
     assert manifest.git_changes == ["src/pmfa/x.py"]
     assert manifest.snapshot_sha256 == file_sha256(snapshot_path(data_config))
-    # The test snapshot's manifest predates the content digest: the runner computes it.
+    # The test snapshot's manifest records no content digest: the runner computes it.
     snapshot = SnapshotStore(snapshot_path(data_config))
     stored = snapshot.manifest()
     assert stored is not None and stored.content_sha256 is None
@@ -163,7 +163,7 @@ def test_a_report_of_a_run_recorded_before_the_content_digest_says_so(
     run_backtest(data_config, run_dir=run_dir, systems=["market"])
     path = run_dir / MANIFEST_FILE
     raw = json.loads(path.read_text())
-    del raw["snapshot_content_sha256"]  # as an older runner wrote it
+    del raw["snapshot_content_sha256"]
     path.write_text(json.dumps(raw))
     text = build_report(run_dir).read_text()
     assert "snapshot content SHA-256 `not recorded`" in text
@@ -172,7 +172,7 @@ def test_a_report_of_a_run_recorded_before_the_content_digest_says_so(
 def test_recording_the_content_digest_keeps_the_index_key(data_config: Config) -> None:
     from pmfa.world.backtest import BacktestData
 
-    before = BacktestData(data_config)  # a snapshot built before the digest was recorded
+    before = BacktestData(data_config)  # a snapshot with no recorded digest
     key = before.index_key
     before.close()
     _record_content_digest(data_config, "cd" * 32)

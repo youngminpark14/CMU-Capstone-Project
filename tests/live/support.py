@@ -1,12 +1,4 @@
-"""Small recorded worlds for the live-mode tests, on file-backed state like the live modes have.
-
-The fixture world is the episode tests' hawkish-minutes world (``tests.episodes.support``):
-a December Fed event, its books, the October minutes (published 30 minutes before
-``AS_OF``), a speech, and a scripted hawkish forecast that proposes a small NO
-position. Here it is run as a live mode would run it: the state database and the
-checkpoints are files under the configured data directory, and the clock starts an
-hour before ``AS_OF`` so a first pass sees nothing new yet.
-"""
+"""Small recorded worlds for the live-mode tests, on file-backed state like the live modes have."""
 
 from __future__ import annotations
 
@@ -30,7 +22,7 @@ BEFORE = AS_OF - timedelta(hours=1)
 
 
 def live_file(data_dir: Path, **changes: Any) -> RecordedWorldFile:
-    """The hawkish-minutes world with its data directory under ``data_dir`` (direct state transport)."""
+    """The hawkish-minutes world with its data under ``data_dir`` and direct state transport."""
     overrides: dict[str, Any] = {
         "paths": {"data_dir": str(data_dir)},
         "state": {"transport": "direct"},

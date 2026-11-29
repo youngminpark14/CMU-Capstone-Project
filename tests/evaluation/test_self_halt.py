@@ -69,11 +69,7 @@ def test_the_passes_are_told_apart_by_trigger_kind() -> None:
 
 
 def test_the_first_halt_is_the_first_in_run_order_not_the_earliest_as_of_or_id() -> None:
-    """An episode that ran later can have an earlier as-of time and a smaller id.
-
-    ``ep-0`` ran after ``ep-3`` but has the earliest as-of time and the
-    smallest id; ``ep-2`` halted first in the order the pass ran them.
-    """
+    """An episode that ran later can have an earlier as-of time and a smaller id."""
     late = episode(0, 0.5, Exit.HALTED).model_copy(
         update={"started_at": T0 + timedelta(hours=3.5), "exit_detail": "gate: halt"}
     )
@@ -86,11 +82,7 @@ def test_the_first_halt_is_the_first_in_run_order_not_the_earliest_as_of_or_id()
 
 
 def test_scoring_points_that_share_a_time_are_taken_in_the_order_given() -> None:
-    """Two scoring points at one as-of time ran by event ticker; their ids sort the other way.
-
-    KXCPIYOY ran first and tripped the drawdown stop; KXFEDDECISION then met
-    the halt flag at the gate.
-    """
+    """Two scoring points at one as-of time ran by event ticker; their ids sort the other way."""
     at = T0 + timedelta(days=1)
 
     def point(episode_id: str, event: str, exit: Exit, detail: str) -> EpisodeRecord:
@@ -130,13 +122,7 @@ def test_scoring_points_that_share_a_time_are_taken_in_the_order_given() -> None
 
 
 def test_two_late_trading_episodes_that_share_a_start_are_taken_in_run_order() -> None:
-    """Two documents waited for the same order outcome, so both started, and are as of, then.
-
-    The pass ran them in the schedule's order, by publication time: ``doc-b``
-    was published first, though its id sorts after ``doc-a``. ``doc-b``
-    tripped the stop; ``doc-a`` then met the halt flag at the gate. The block
-    must name ``doc-b`` with its own reason, not the flag ``doc-a`` met.
-    """
+    """Two documents waited for the same order outcome, so both started, and are as of, then."""
     start = T0 + timedelta(minutes=2)
 
     def late(doc_id: str, episode_id: str, detail: str) -> EpisodeRecord:

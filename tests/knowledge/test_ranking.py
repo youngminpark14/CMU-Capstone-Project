@@ -26,8 +26,7 @@ def passage(doc_id: str, published_at: datetime) -> Passage:
 
 
 def test_a_below_floor_copy_does_not_remove_an_above_floor_passage() -> None:
-    # Two copies of the same text from one origin. The fresh copy scores higher on
-    # similarity x recency but sits below the floor; the older copy qualifies alone.
+    # Two copies from one origin: the fresh one ranks higher but sits below the floor.
     fresh = Candidate(passage("a", AS_OF - timedelta(days=1)), similarity=0.045, query="q")
     older = Candidate(passage("b", AS_OF - timedelta(days=30)), similarity=0.08, query="q")
     kwargs = {"as_of": AS_OF, "half_life_days": 30.0, "similarity_floor": 0.05}

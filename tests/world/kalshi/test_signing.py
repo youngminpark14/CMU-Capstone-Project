@@ -1,4 +1,4 @@
-"""Request signing: known Ed25519 vectors, RSA-PSS sign-then-verify, and loading keys from the environment."""
+"""Request signing: Ed25519 vectors, RSA-PSS sign-then-verify, and loading keys."""
 
 from __future__ import annotations
 
@@ -22,7 +22,6 @@ from pmfa.world.kalshi.signing import (
 )
 from tests.world.kalshi.fakes import config
 
-# RFC 8032, section 7.1, TEST 1 (empty message) and TEST 2 (message 0x72, "r").
 RFC_TEST1_SECRET = "9d61b19deffd5a60ba844af492ec2cc44449c5697b326919703bac031cae7f60"
 RFC_TEST1_SIGNATURE = (
     "e5564300c360ac729086e2cc806e828a84877f1eb8e5d974d873e065"
@@ -33,7 +32,7 @@ RFC_TEST2_SIGNATURE = (
     "92a009a9f0d4cab8720e820b5f642540a2b27b5416503f8fb3762223ebdb69da"
     "085ac1e43e15996e458f3613d0f11d8c387b2eaeb4302aeeb00d291612bb0c00"
 )
-# The RFC TEST 1 key over a Kalshi pre-sign text. Ed25519 is deterministic, so this is fixed.
+# The RFC TEST 1 key's signature over a Kalshi pre-sign text.
 KALSHI_VECTOR_SIGNATURE = (
     "NZNbn42nWTCkd3HNR5AZoq/t/QrVPbmH3kEjYPYNKXYaxQNVfzDcKmioxh2AAht4ymXHC+6UxJgODwo32QYwBg=="
 )
@@ -102,13 +101,13 @@ def test_keys_load_from_pkcs8_pkcs1_and_escaped_newlines() -> None:
 
 
 def test_a_key_given_as_its_base64_body_alone_loads_as_the_same_key() -> None:
-    """An environment-variable form can keep only the body of a pasted multi-line key."""
+    """A PEM body without its header and footer lines loads as the same key."""
     ed = rfc_key(RFC_TEST2_SECRET)
     lines = pem(ed, serialization.PrivateFormat.PKCS8).strip().splitlines()
     body = "".join(lines[1:-1])
     loaded = load_private_key(body)
     assert isinstance(loaded, Ed25519PrivateKey)
-    assert loaded.sign(b"m") == ed.sign(b"m")  # Ed25519 signatures are deterministic
+    assert loaded.sign(b"m") == ed.sign(b"m")
     rsa_key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
     for fmt in (serialization.PrivateFormat.PKCS8, serialization.PrivateFormat.TraditionalOpenSSL):
         lines = pem(rsa_key, fmt).strip().splitlines()

@@ -1,8 +1,4 @@
-"""The generic feed source: RSS and Atom items as secondary documents, polled by the live evidence.
-
-The two feeds are synthetic fixtures written for these tests (see the comment at
-the top of each file); no real feed is fetched.
-"""
+"""The generic feed source: RSS and Atom items as secondary documents, polled live."""
 
 from __future__ import annotations
 
@@ -60,8 +56,7 @@ def test_rss_items_become_secondary_documents_credited_to_the_feed_host():
 
 
 def test_a_media_rss_element_is_not_read_as_the_items_text():
-    # Constructed by hand in the shape of a news feed that attaches a picture to each item:
-    # media:content (with a credit inside) comes before the description.
+    # A hand-made item whose media:content (with a credit inside) comes before the description.
     markup = """<?xml version="1.0"?>
 <rss version="2.0" xmlns:media="http://search.yahoo.com/mrss/">
 <channel><title>News</title>
@@ -129,7 +124,7 @@ def test_the_live_evidence_polls_listed_feeds_and_their_items_never_trigger(tmp_
     assert len(evidence.documents(as_of=NOW)) == 3
     # Feeds are secondary: their items start no new-document trigger.
     assert document_triggers(added, Config()) == []
-    assert evidence.poll(force=True) == []  # nothing new the second time
+    assert evidence.poll(force=True) == []
 
 
 def test_a_feed_on_a_primary_source_host_is_refused(tmp_path):
@@ -137,7 +132,7 @@ def test_a_feed_on_a_primary_source_host_is_refused(tmp_path):
     fetcher = FakeFetcher({fed_feed: fixture_text("synthetic_feed.rss.xml")})
     evidence = live(tmp_path, fetcher, [fed_feed])
     assert evidence.poll(force=True) == []
-    assert fetcher.calls == []  # not even fetched
+    assert fetcher.calls == []
     assert "primary source" in evidence.last_failures[0]
 
 
@@ -152,14 +147,13 @@ def test_a_feed_item_rechecks_against_the_feed_as_it_is_now(tmp_path):
     evidence = live(tmp_path, fetcher, [RSS_URL])  # a new process: nothing re-checked yet
     assert evidence.recheck(hold.doc_id, as_of=NOW).content_hash != hold.content_hash
 
-    # An item the feed no longer lists is not a withdrawal: feeds drop old items.
+    # An item the feed no longer lists is not withdrawn.
     pages[RSS_URL] = pages[RSS_URL].replace("example-note-0001", "example-note-9999")
     evidence = live(tmp_path, fetcher, [RSS_URL])
     assert evidence.recheck(hold.doc_id, as_of=NOW) == hold
 
 
 def test_a_feed_on_a_subdomain_of_a_primary_source_host_is_refused(tmp_path):
-    # press.federalreserve.gov would otherwise be credited as a source of its own.
     sub_feed = "https://press.federalreserve.gov/feeds/press_monetary.xml"
     lookalike = "https://notfederalreserve.gov/feeds/notes.xml"
     fetcher = FakeFetcher(
@@ -170,7 +164,7 @@ def test_a_feed_on_a_subdomain_of_a_primary_source_host_is_refused(tmp_path):
     )
     evidence = live(tmp_path, fetcher, [sub_feed, lookalike])
     added = evidence.poll(force=True)
-    assert (sub_feed, True) not in fetcher.calls  # not even fetched
+    assert (sub_feed, True) not in fetcher.calls
     assert any("press.federalreserve.gov is a primary source" in f for f in evidence.last_failures)
     # A host that only ends in the same letters is not a subdomain.
     assert {d.source for d in added} == {"notfederalreserve.gov"}
@@ -195,7 +189,7 @@ SECOND = "https://www.example.org/feeds/second.xml"
 
 
 def dropped(pages: dict[str, str]) -> dict[str, str]:
-    """``pages`` with the hold note gone from the second feed, as feeds drop old items."""
+    """``pages`` with the hold note gone from the second feed."""
     return {**pages, SECOND: pages[SECOND].replace("example-note-0001", "example-note-9999")}
 
 
@@ -225,7 +219,7 @@ def test_a_feed_item_rechecks_against_the_feed_it_came_from_when_that_is_known(t
 def test_a_feed_item_is_withdrawn_only_when_every_feed_asked_is_gone(tmp_path):
     pages = {SECOND: feeds()[RSS_URL]}
     [hold, _] = live(tmp_path, FakeFetcher(pages), [SECOND]).poll(force=True)
-    # One feed gone, one unreachable: the item's own feed cannot be told apart, so keep it.
+    # One feed gone, one unreachable: the item is kept.
     flaky = live(tmp_path, FakeFetcher({}, refused=("second.xml",)), [SECOND, RSS_URL])
     assert flaky.recheck(hold.doc_id, as_of=NOW) == hold
     # Every listed feed on the host is gone: the item is withdrawn, and the feed is named.
@@ -240,5 +234,5 @@ def test_a_feed_on_a_primary_source_host_with_a_trailing_dot_is_refused(tmp_path
     fetcher = FakeFetcher({dotted: fixture_text("synthetic_feed.rss.xml")})
     evidence = live(tmp_path, fetcher, [dotted])
     assert evidence.poll(force=True) == []
-    assert fetcher.calls == []  # not even fetched
+    assert fetcher.calls == []
     assert "primary source" in evidence.last_failures[0]

@@ -1,10 +1,4 @@
-"""Opt-in: one real model call through the gateway. Never runs in CI.
-
-Runs only with ``PMFA_SMOKE=1`` and the Claude API key (the variable named in
-``config.models.api_key_env``, ``ANTHROPIC_API_KEY`` by default) in the environment.
-It sends the small Monitor match input from ``fixtures.py`` once, on the cheapest
-configured slot, and checks that a validated record comes back with its cost metered.
-"""
+"""Opt-in: one real model call through the gateway."""
 
 from __future__ import annotations
 

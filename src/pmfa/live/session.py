@@ -1,10 +1,4 @@
-"""A live session: the world of a mode, and a controller over its store and checkpoint files.
-
-Every operator command builds its world through ``build_world`` here, so a
-review decided in one process resumes the episode another process paused: both
-open the same state database and the same SQLite checkpointer (``live_paths``).
-Tests replace ``build_world`` with a small recorded world.
-"""
+"""A live session: the world of a mode, and a controller over its store and checkpoint files."""
 
 from __future__ import annotations
 
@@ -42,7 +36,7 @@ class LiveMode(StrEnum):
 def build_world(
     mode: RunMode, config: Config, *, review: bool = False, models: Models | None = None
 ) -> World:
-    """The world of a live mode (the seam tests replace)."""
+    """The world of a live mode."""
     return build_live_world(mode, config, models=models, review=review)
 
 
@@ -118,14 +112,7 @@ def decide(
     reason_code: ReasonCode | None = None,
     note: str = "",
 ) -> EpisodeRecord:
-    """Apply a person's decision on a pending proposal and resume its episode to its exit.
-
-    ``pmfa review approve|resize|reject`` and ``pmfa ask`` both decide through
-    this. It refuses (``NotDecided``) a proposal that does not exist, whose order
-    outcome is unknown, whose episode has ended, or whose episode stopped
-    unfinished; anything else goes to ``EpisodeController.resume``, which records
-    the review and re-runs the gate at the current price before any order.
-    """
+    """Apply a person's decision on a pending proposal and resume its episode to its exit."""
     from pmfa.episode import NotPaused
     from pmfa.errors import NotFound
     from pmfa.execution.review import ReviewRefused
@@ -149,7 +136,6 @@ def decide(
             f"not decided: {proposal_id} is {found[1].value}, not pending: its episode has ended"
         )
     if episode is not None and s.controller.in_doubt(proposal.episode_id):
-        # Only an approved or resized proposal can have had an order sent.
         sent = found[1] in (ProposalStatus.APPROVED, ProposalStatus.RESIZED)
         raise NotDecided(
             f"not decided: {proposal_id} is already {found[1].value}, and "

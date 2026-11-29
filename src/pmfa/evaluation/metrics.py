@@ -1,13 +1,4 @@
-"""Forecast metrics: Brier score, Brier skill against the market, reliability, sample size.
-
-Every function takes the rows of one system. A row where the system abstained
-is either dropped (``abstain_as_market=False``) or scored as if the system had
-forecast the market price (``abstain_as_market=True``). Dropping answers "how
-good are the forecasts it made"; the market variant answers "how good is the
-system as a whole", and stops a system from flattering its skill by abstaining
-on the hard questions. Skill compares agent and market on exactly the same rows
-in both variants.
-"""
+"""Forecast metrics: Brier score, Brier skill against the market, reliability, sample size."""
 
 from __future__ import annotations
 
@@ -39,11 +30,7 @@ class ScoredRow(Record):
 
 
 class SampleSize(Record):
-    """How much evidence a metric rests on: rows, markets, and events side by side.
-
-    Markets within one event are correlated, so the event count is the honest
-    sample size; the market count is what a naive reading would claim.
-    """
+    """How much evidence a metric rests on: rows, markets, and events side by side."""
 
     n_rows: int
     n_markets: int
@@ -110,12 +97,7 @@ def market_brier_of(scored: Sequence[ScoredRow]) -> float | None:
 
 
 def skill_of(scored: Sequence[ScoredRow]) -> float | None:
-    """``1 - agent Brier / market Brier`` on these rows.
-
-    Positive means the system beat the market, zero ties it, negative is worse.
-    ``None`` with no rows or when the market Brier is zero (the market was
-    perfect, so skill is undefined).
-    """
+    """``1 - agent Brier / market Brier`` on these rows."""
     market = sum(s.market_error for s in scored)
     if not scored or market == 0:
         return None
@@ -142,12 +124,7 @@ def brier_skill(rows: Sequence[ForecastRow], *, abstain_as_market: bool = False)
 def reliability(
     rows: Sequence[ForecastRow], *, bins: int = 10, abstain_as_market: bool = False
 ) -> Reliability:
-    """A reliability table over ``bins`` equal-width bins of [0, 1], and the ECE.
-
-    Bin ``i`` holds forecasts in ``[i/bins, (i+1)/bins)``; the last bin also
-    holds 1.0. The expected calibration error is the count-weighted mean of
-    ``|mean forecast - observed frequency|`` over non-empty bins.
-    """
+    """A reliability table over ``bins`` equal-width bins of [0, 1], and the ECE."""
     if bins < 1:
         raise ValueError("reliability needs at least one bin")
     scored = scored_rows(rows, abstain_as_market=abstain_as_market)
@@ -181,11 +158,7 @@ def expected_calibration_error(
 
 
 def sample_size(rows: Sequence[ForecastRow], *, abstain_as_market: bool = False) -> SampleSize:
-    """Rows, distinct markets, and distinct events scored, with the number of abstentions.
-
-    Counts follow the same abstention rule as the metrics, so they describe the
-    rows a score actually rests on.
-    """
+    """Rows, distinct markets, and distinct events scored, with the number of abstentions."""
     scored = scored_rows(rows, abstain_as_market=abstain_as_market)
     return SampleSize(
         n_rows=len(scored),

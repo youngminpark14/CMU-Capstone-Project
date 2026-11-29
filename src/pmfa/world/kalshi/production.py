@@ -1,18 +1,4 @@
-"""The production exchange adapter: public market data only, read-only by construction.
-
-Three things make it impossible for this adapter to trade, and a test checks
-each one:
-
-1. :class:`ProductionExchange` has no order, cancel, balance, position or
-   other portfolio methods. It is the ``Exchange`` port and nothing more.
-2. Its client is built here without a signer, and the class refuses a client
-   that carries one, so no request to production is ever authenticated.
-3. :func:`production_exchange` never reads the credential environment
-   variables: this module does not import the signing module at all.
-
-Shadow mode reads production prices through it; orders in shadow mode go to
-the paper executor.
-"""
+"""The production exchange adapter: public market data only, read-only by construction."""
 
 from __future__ import annotations
 
@@ -29,7 +15,7 @@ from pmfa.world.kalshi.data import KalshiData
 
 
 class ProductionExchange(KalshiData):
-    """Read-only market data from the production host. It cannot sign, so it cannot trade."""
+    """Read-only market data from the production host."""
 
     def __init__(self, client: KalshiClient, clock: Clock, config: Config) -> None:
         if client.signer is not None:

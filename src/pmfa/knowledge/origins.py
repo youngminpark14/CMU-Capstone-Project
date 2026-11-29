@@ -1,24 +1,4 @@
-"""Origin resolution: syndicated and copied documents count as one source.
-
-An origin is a publisher's original document after duplicates are merged. Two
-documents are the same origin only when one is substantially a copy of the
-other's *text*: their normalised texts are identical, or the word shingles of
-the smaller body are almost all found in the larger one (``copy_overlap`` at or
-above ``origin_copy_overlap``). Shared topic or shared wording is not enough:
-successive official releases are built on one template and share most of their
-boilerplate, yet each is its own document with its own numbers, so a document
-vector (or any looser measure) would wrongly merge the August CPI release into
-the June one. A copy is also never much smaller than what it copies; a document
-that quotes another in full, as FOMC minutes quote the statement, is not a copy
-of it, so the overlap of two documents of very different sizes is zero.
-
-A group of copies is one origin: its earliest-published document. Documents are
-resolved in ``(published_at, doc_id)`` order and each takes the origin of the
-earliest earlier document it copies, so a document's origin depends only on
-documents published no later than itself, and never on the order in which they
-were ingested. That keeps origin resolution free of look-ahead: whatever is
-visible at an as-of time resolves the same way it would have at that time.
-"""
+"""Origin resolution: syndicated and copied documents count as one source."""
 
 from __future__ import annotations
 
@@ -39,19 +19,19 @@ if TYPE_CHECKING:
 _NON_WORD = re.compile(r"[^0-9a-z]+")
 
 SHINGLE_WORDS = 5
-"""Words per shingle: long enough that ordinary phrasing rarely repeats by chance."""
+"""Words per shingle."""
 
 MIN_COPY_SIZE_RATIO = 0.5
-"""A copy keeps at least half of what it copies; below that it is an excerpt or a quotation."""
+"""Smallest size ratio of a copy to the larger body; anything smaller counts as an excerpt."""
 
 _SKETCH_MODULUS = 16
-"""One shingle in this many forms the sketch used to skip pairs that cannot be copies."""
+"""One shingle in this many forms the sketch that skips pairs that cannot be copies."""
 
 _SKETCH_SLACK = 0.15
 """How far a sketch overlap may fall below the threshold before the exact count is skipped."""
 
 _SKETCH_MIN = 64
-"""Below this many sketch shingles the sketch is too noisy to skip on; count exactly."""
+"""Fewest sketch shingles for the sketch check; below it the overlap is counted exactly."""
 
 _PRIME = np.uint64(1_099_511_628_211)
 
@@ -83,11 +63,7 @@ class Shingles:
 
 
 def shingles(text: str, words: int = SHINGLE_WORDS) -> Shingles:
-    """Hash every run of ``words`` consecutive words of the normalised text.
-
-    A text shorter than ``words`` is one shingle. Hashes are stable across
-    processes (no Python ``hash``), so resolution is the same on every run.
-    """
+    """Hash every run of ``words`` consecutive words of the normalised text."""
     tokens = normalised_text(text).split()
     if not tokens:
         return Shingles(frozenset(), frozenset())
@@ -109,14 +85,7 @@ def _containment(small: frozenset[int], large: frozenset[int]) -> float:
 
 
 def copy_overlap(a: Shingles, b: Shingles) -> float:
-    """The share of the smaller body's shingles found in the larger one; 0 for an excerpt.
-
-    It is 1 for a verbatim copy, a copy with a line added, and a copy with its
-    last paragraph trimmed; each edited word lowers it by up to
-    ``SHINGLE_WORDS`` shingles. Two documents whose sizes differ by more than
-    ``MIN_COPY_SIZE_RATIO`` score 0, because the smaller one is at most an
-    excerpt of the larger.
-    """
+    """The share of the smaller body's shingles found in the larger one; 0 for an excerpt."""
     small, large = (a, b) if len(a) <= len(b) else (b, a)
     if not small or len(small) < MIN_COPY_SIZE_RATIO * len(large):
         return 0.0
@@ -124,7 +93,7 @@ def copy_overlap(a: Shingles, b: Shingles) -> float:
 
 
 def _is_copy(a: Shingles, b: Shingles, threshold: float) -> bool:
-    """``copy_overlap(a, b) >= threshold``, skipping the exact count when the sketch rules it out."""
+    """``copy_overlap(a, b) >= threshold``, with a cheaper sketch check first."""
     small, large = (a, b) if len(a) <= len(b) else (b, a)
     if not small or len(small) < MIN_COPY_SIZE_RATIO * len(large):
         return False
@@ -147,15 +116,7 @@ class DocumentSignature:
 
 
 def resolve_origins(documents: Iterable[DocumentSignature], *, threshold: float) -> dict[str, str]:
-    """Map every ``doc_id`` to the ``doc_id`` of its origin.
-
-    Documents are taken in ``(published_at, doc_id)`` order. Each one joins the
-    origin of the earliest earlier document it is a copy of (identical
-    normalised text, or ``copy_overlap`` at least ``threshold``), or starts its
-    own. The cost is one sketch comparison per pair of similar-sized documents
-    and an exact count only for pairs whose sketches nearly match, which keeps a
-    few hundred documents well under a second.
-    """
+    """Map every ``doc_id`` to the ``doc_id`` of its origin."""
     ordered = sorted(documents, key=lambda d: (d.published_at, d.doc_id))
     origin: dict[str, str] = {}
     first_by_hash: dict[str, str] = {}
@@ -194,13 +155,7 @@ def _own_sources(series: SeriesConfig) -> set[str]:
 
 
 def other_category_sources(config: Config, category: str) -> frozenset[str]:
-    """Sources that only another category's series read, kept out of ``category``'s retrieval.
-
-    A series' own ``feeds`` and spot price (the Bitcoin series' crypto news and
-    Coinbase snapshot) are evidence for that series, not for the official-sources
-    Fed and CPI episodes that share the live index. A source this category also
-    reads, or a feed listed in ``sources.feeds`` for every category, stays visible.
-    """
+    """Sources that only another category's series read, kept out of ``category``'s retrieval."""
     other: set[str] = set()
     mine = set(primary_sources(config, category)) | {_host(u) for u in config.sources.feeds}
     for series in config.follow.series:

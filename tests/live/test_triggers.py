@@ -1,4 +1,4 @@
-"""Triggers: new documents, price moves from one-minute candles, daily re-checks; deterministic ids."""
+"""Triggers: new documents, price moves from one-minute candles, daily re-checks, stable ids."""
 
 from __future__ import annotations
 
@@ -63,8 +63,7 @@ def test_a_three_cent_move_within_the_window_starts_one_trigger_for_the_event():
             hold: mid_candles(
                 hold, [(minute(-10), "0.62"), (minute(2), "0.64"), (minute(5), "0.65")]
             ),
-            # C25 is 4c down at 15:06 from 15:01, but only 2c from its price at H0's
-            # crossing (0.31 at 15:04): measured from the event's anchor, no second trigger.
+            # C25 is 4c down from 15:01 but 2c from the anchor (0.31 at 15:04): no trigger.
             cut: mid_candles(cut, [(minute(1), "0.33"), (minute(4), "0.31"), (minute(6), "0.29")]),
         }
     )
@@ -118,7 +117,7 @@ def test_one_step_fires_once_even_while_it_stays_inside_the_window():
     exchange = FakeCandles({hold: mid_candles(hold, points)})
     [first] = trig.price_move_triggers(exchange, [event], Config(), minute(25))
     assert first.at == minute(20)
-    # A pass in the next bucket still sees 0.50 inside the window of 15:32, but the move is the same.
+    # A pass in the next bucket still sees 0.50 in the window, but it is the same move.
     assert trig.price_move_triggers(exchange, [event], Config(), minute(46)) == [first]
 
 
@@ -132,10 +131,7 @@ def test_a_move_late_in_the_previous_window_is_still_found_in_the_next_pass():
 
 
 def _scan(points, times, base: datetime = BUCKET, *, anchored: bool = False) -> list[datetime]:
-    """Run passes at ``base + times`` minutes; return every trigger's time, once each.
-
-    ``anchored`` carries each event's last trigger from pass to pass, as the loop does.
-    """
+    """Run passes at ``base + times`` minutes; return every trigger's time, once each."""
     event = fed_event()
     hold = f"{FED}-H0"
     exchange = FakeCandles({hold: mid_candles(hold, [(minute(n, base), p) for n, p in points])})
@@ -151,8 +147,7 @@ def _scan(points, times, base: datetime = BUCKET, *, anchored: bool = False) -> 
 
 
 def test_a_second_step_inside_the_window_fires_again():
-    # +3c at 10:25, +3c more at 10:45: the 0.50 of 10:00 is still in the window at
-    # 10:25 and the 0.53 of 10:25 at 10:45, but each step is a move of its own.
+    # +3c at 10:25 and +3c more at 10:45: each step is a move of its own.
     base = datetime(2026, 11, 25, 10, 0, tzinfo=UTC)
     points = [(0, "0.50"), (25, "0.53"), (45, "0.56")]
     for anchored in (False, True):
@@ -180,8 +175,7 @@ def test_a_sustained_trend_fires_each_time_it_adds_up_to_the_threshold():
 
 
 def test_an_uneven_trend_gives_the_same_triggers_from_pass_to_pass_with_anchors():
-    # +1c every 7 minutes: with the last trigger carried over, a later pass continues
-    # the same chain of crossings instead of starting a new one from its own first candle.
+    # +1c every 7 minutes: with anchors carried over, passes continue one chain of crossings.
     base = datetime(2026, 11, 25, 6, 0, tzinfo=UTC)
     trend = [(n, f"{Decimal('0.20') + Decimal('0.01') * (n // 7):.2f}") for n in range(300)]
     found = _scan(trend, range(1, 300, 3), base, anchored=True)
@@ -190,8 +184,7 @@ def test_an_uneven_trend_gives_the_same_triggers_from_pass_to_pass_with_anchors(
 
 
 def test_a_thin_market_keeps_its_last_price_before_the_anchor_as_its_reference():
-    # H0 crosses at 10:20 and moves the event's anchor there. C25 is priced only at 10:00
-    # (0.20) and 10:35 (0.24): its 4c move came after the anchor, measured from 0.20.
+    # H0 sets the anchor at 10:20; C25's 4c move at 10:35 is measured from its 0.20 of 10:00.
     base = datetime(2026, 11, 25, 10, 0, tzinfo=UTC)
     event = fed_event()
     hold, cut = f"{FED}-H0", f"{FED}-C25"
@@ -205,7 +198,7 @@ def test_a_thin_market_keeps_its_last_price_before_the_anchor_as_its_reference()
         (minute(20, base), hold),
         (minute(35, base), cut),
     ]
-    # The same from an anchor carried over from an earlier pass, as the loop does.
+    # The same from an anchor carried over from an earlier pass.
     later = trig.price_moves(candles, window=window, threshold=threshold, anchor=minute(20, base))
     assert [(at, ticker) for at, ticker, _ in later] == [(minute(35, base), cut)]
     exchange = FakeCandles(candles)
@@ -221,9 +214,7 @@ def test_a_thin_market_keeps_its_last_price_before_the_anchor_as_its_reference()
 
 
 def test_a_market_unpriced_at_the_anchor_is_measured_from_its_last_price_before_it():
-    # H0 crosses at 15:05 and moves the event's anchor there. C25 has no candle at 15:05:
-    # its price at the anchor is 0.33 from 15:01, inside the window, so its 4c drop to
-    # 0.29 at 15:06 is a move after the anchor and a second crossing.
+    # Anchor at 15:05; C25's price there is 0.33 (15:01), so 0.29 at 15:06 is a second move.
     hold, cut = f"{FED}-H0", f"{FED}-C25"
     candles = {
         hold: mid_candles(hold, [(minute(-10), "0.62"), (minute(2), "0.64"), (minute(5), "0.65")]),
@@ -235,9 +226,7 @@ def test_a_market_unpriced_at_the_anchor_is_measured_from_its_last_price_before_
 
 
 def test_a_move_before_the_anchor_is_not_counted_again_after_it():
-    # C25 moved 0.20 -> 0.24 at 10:15, before the event's last trigger at 10:20: that
-    # move belongs before the anchor, and from it on C25's reference is 0.24, so a flat
-    # 0.24 at 10:35 starts nothing.
+    # C25's 0.20 -> 0.24 at 10:15 is before the 10:20 anchor, so a flat 0.24 later is nothing.
     base = datetime(2026, 11, 25, 10, 0, tzinfo=UTC)
     hold, cut = f"{FED}-H0", f"{FED}-C25"
     cut_points = [(minute(0, base), "0.20"), (minute(15, base), "0.24"), (minute(35, base), "0.24")]

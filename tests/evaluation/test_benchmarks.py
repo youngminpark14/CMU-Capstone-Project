@@ -172,7 +172,6 @@ def test_approval_met_at_100_trades_with_14_overridden():
 
 
 def test_approval_exactly_15_percent_overridden_is_not_under():
-    # 0.15 x 100 is 15.000000000000002 in floating point; the comparison must be exact.
     result = approval_benchmark(decisions(100, 15), stages=STAGES)
     assert not result.met
     assert len(result.shortfalls) == 1

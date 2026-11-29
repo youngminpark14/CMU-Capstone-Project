@@ -1,12 +1,4 @@
-"""Suite-wide settings: Hypothesis runs deterministically and keeps its files in a temporary directory.
-
-Hypothesis would otherwise keep an example database and a constants cache in
-``.hypothesis/`` in the working directory, the repository root. The profile
-below turns the database off and derandomizes generation, so every run tries
-the same examples. Its storage directory, where the constants cache lives, is
-moved to a temporary directory before collection (collecting the property
-tests already writes to it) and removed when the run ends.
-"""
+"""Suite-wide settings: deterministic Hypothesis with its files in a temporary directory."""
 
 from __future__ import annotations
 

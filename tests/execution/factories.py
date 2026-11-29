@@ -1,4 +1,4 @@
-"""Builders for execution tests: a store, a paper executor on the recorded fixture, proposals, fills."""
+"""Builders for execution tests: a store, a paper executor, intents, fills, orders, proposals."""
 
 from __future__ import annotations
 

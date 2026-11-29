@@ -150,8 +150,7 @@ def test_the_caps_use_the_current_equity_and_the_loss_stop_the_day_start_equity(
 
 
 def test_min_edge_fails_alone_when_fee_rounding_breaks_the_edge():
-    # One contract at 0.50 with p = 0.5385: 0.021 of edge before rounding, 0.0185 after.
-    # The book is YES 0.49 / 0.50 (mid 0.495); shrinking 0.582 halfway onto it gives 0.5385.
+    # 0.582 shrunk halfway to the 0.495 mid is 0.5385: edge 0.021, 0.0185 after fee rounding.
     tight_book = book(yes_bids=[("0.49", "100")], no_bids=[("0.50", "100")])
     tight = inputs(forecast={HOLD: 0.582}, books={HOLD: tight_book}, shrinkage=0.5)
     one = PROPOSAL.model_copy(update={"contracts": 1})

@@ -12,31 +12,23 @@ class ConfigError(PmfaError):
 
 
 class BudgetExhausted(PmfaError):
-    """The episode's cap on model calls, seconds, or dollars was reached.
-
-    The forecast step catches this and aggregates the scenarios scored so far.
-    """
+    """The episode's cap on model calls, seconds, or dollars was reached."""
 
 
 class RunBudgetExhausted(PmfaError):
-    """The run's dollar cap was reached. The run stops; nothing more is sent."""
+    """The run's dollar cap was reached."""
 
 
 class ModelOutputError(PmfaError):
-    """A model answer failed validation twice (the answer and its one repair retry),
-    or the model refused. The episode exits ``error`` and places no order."""
+    """A model answer failed validation after its repair retry, or the model refused."""
 
 
 class ModelCallFailed(ModelOutputError):
-    """The API client raised (a timeout or a server error, after its own retries).
-
-    It is a ``ModelOutputError``, so the episode exits ``error`` and the run goes on.
-    """
+    """The API client raised (a timeout or a server error, after its own retries)."""
 
 
 class CassetteMiss(PmfaError):
-    """Replay asked for a model call that the cassette does not hold, or with a
-    different input than was recorded. The replay is not faithful, so it stops."""
+    """Replay asked for a model call the cassette does not hold, or with a different input."""
 
 
 class AsOfViolation(PmfaError):

@@ -1,9 +1,4 @@
-"""Seam 1: whole episodes against small recorded worlds with scripted roles.
-
-Each test is named after a scenario in the spec's "Testing Decisions" and
-asserts what the episode decided: the exit, the forecast, the proposal, the
-routing tier, and the orders.
-"""
+"""Whole episodes against small recorded worlds with scripted roles."""
 
 from __future__ import annotations
 
@@ -119,7 +114,6 @@ def test_03_the_market_already_prices_the_news_is_no_edge():
     assert record.forecast is not None
     assert record.forecast.market_probabilities[C25] == pytest.approx(HAWKISH["cut_25"])
     assert record.proposal is None and orders(world) == []
-    # The forecast is still recorded against the price at the as-of time.
     ledger = {e.market_ticker: e for e in world.store.ledger()}
     assert ledger[C25].market_price == pytest.approx(0.18) and not ledger[C25].traded
 
@@ -150,7 +144,6 @@ def test_04_hawkish_fed_minutes_buy_a_small_no_position(transport):
     assert set(entries) == {m.ticker for m in fed_event().markets}
     assert entries[C25].traded and entries[C25].tier == "approve"
     assert not entries[H0].traded and entries[H0].tier == ""
-    # Every cited document's content hash is remembered (a later change is a halt condition).
     assert world.store.document_hash(MINUTES.doc_id) == MINUTES.content_hash
 
 
@@ -178,7 +171,7 @@ def test_05_every_first_level_scenario_failing_the_rules_rematches_once_then_rul
     assert "re-match" in record.exit_detail
     models = world.models
     matches = models.calls_for(RoleTask.MATCH)
-    assert len(matches) == 2  # one re-match, no more
+    assert len(matches) == 2
     first, second = matches[0].payload, matches[1].payload
     assert isinstance(first, MatchInput) and isinstance(second, MatchInput)
     # Both meetings are open, and a series offers one candidate: its next event to close.
@@ -208,8 +201,7 @@ FLIP_PRICES = {
 
 
 def two_level_script(**changes) -> Script:
-    """Jobs report, then resolution. Beam width 1: A is expanded; B (removing it changes the
-    trade) takes the protected slot; C (removing it changes nothing) is frozen."""
+    """Jobs report, then resolution."""
     jobs = JOBS_DEC.scheduled_event_id
     script = Script(
         tree={
@@ -263,18 +255,15 @@ def test_06_a_trade_changing_tail_scenario_takes_the_protected_slot_and_one_that
     assert (strong.status, strong.reason) == (NodeStatus.EXPANDED, "beam")
     assert (collapse.status, collapse.reason) == (NodeStatus.EXPANDED, "protected")
     assert mixed.status is NodeStatus.FROZEN
-    assert nodes["Cut after weak jobs"].status is NodeStatus.LEAF  # the protected one was expanded
-    assert "Hold after mixed jobs" not in nodes  # the frozen one was not
-    # Both still count in the forecast, with their probability.
+    assert nodes["Cut after weak jobs"].status is NodeStatus.LEAF
+    assert "Hold after mixed jobs" not in nodes
     leaves = {path.node_ids[-1] for path in forecast.paths}
     assert nodes["Cut after weak jobs"].node_id in leaves and mixed.node_id in leaves
     assert forecast.coverage == pytest.approx(1.0)
     expected_cut = 0.58 * A_DIST["cut_25"] + 0.27 * B_DIST["cut_25"] + 0.15 * A_DIST["cut_25"]
     assert forecast.market_probabilities[C25] == pytest.approx(expected_cut)
     assert forecast.protected_node_id == collapse.node_id and forecast.protected_drove_size
-    # The protected scenario drove the size, so the trade is never auto-routed.
     assert record.routing is not None and "protected_not_driving" in record.routing.reasons
-    # The critic's slot: the depth-1 critic at the first level, the deep critic below.
     slots = [c.slot for c in world.models.calls_for(RoleTask.SCORE)]
     assert slots[0] is ModelSlot.CRITIC_DEPTH1
     assert set(slots[1:]) == {ModelSlot.CRITIC_DEEP}
@@ -285,8 +274,7 @@ HIKE_DIST = {"hold": 0.05, "cut_25": 0.02, "hike_25": 0.90, "cut_gt25": 0.01, "h
 
 
 def jobs_level_episode(scores: dict[str, tuple[float, dict[str, float]]], prices, kelly="0.25"):
-    """A jobs level of first-level scenarios (beam width 1), each with one resolution child
-    carrying the same distribution. ``scores`` maps each claim to (probability, distribution)."""
+    """Runs a jobs level of scenarios, each with one resolution child of the same distribution."""
     jobs = JOBS_DEC.scheduled_event_id
     tree: dict = {(jobs, None): [T(claim) for claim in scores]}
     specs: dict[str, Spec] = {}
@@ -308,8 +296,7 @@ def jobs_level_episode(scores: dict[str, tuple[float, dict[str, float]]], prices
 
 
 def test_06_a_tail_scenario_whose_removal_flips_the_side_takes_the_protected_slot():
-    """Without the cut scenario sizing buys C25 NO instead of C25 YES. At this Kelly fraction
-    the cost move stays under one risk unit, so only the flip rule protects it."""
+    """Without the cut scenario sizing buys C25 NO instead of C25 YES."""
     prices = {"H0": ("0.65", "0.67"), "C25": ("0.19", "0.21"), "H25": ("0.09", "0.11")}
     record, nodes = jobs_level_episode(
         {
@@ -328,8 +315,7 @@ def test_06_a_tail_scenario_whose_removal_flips_the_side_takes_the_protected_slo
 
 
 def test_06_of_two_trade_changing_tail_scenarios_the_one_that_moves_the_size_most_is_protected():
-    """Removing the cut scenario moves the trade by about $22 (H0 NO to C25 NO); removing the
-    hike scenario flips it to C25 YES, a move of about $6. Both qualify; the larger wins."""
+    """Dropping the cut scenario moves the trade about $22; dropping the hike one about $6."""
     prices = {"H0": ("0.63", "0.65"), "C25": ("0.19", "0.21"), "H25": ("0.09", "0.11")}
     _record, nodes = jobs_level_episode(
         {
@@ -358,8 +344,7 @@ def test_06_a_tail_scenario_that_changes_nothing_is_frozen_and_nothing_is_protec
 
 
 def test_07_a_proposal_over_a_cap_is_gate_rejected_with_no_retry(monkeypatch):
-    """The gate is the independent check: sizing (patched here) hands over 80 contracts,
-    over the 25-contract order cap and, at $55.62, over the $50 per-market cap."""
+    """Sizing proposes 80 contracts: over the 25-contract cap and, at $55.62, the $50 cap."""
     import pmfa.episode.pipeline as pipeline
     from pmfa.decision import fee
 
@@ -437,7 +422,7 @@ def test_a_tripped_stop_halts_persists_the_flag_and_refuses_the_next_episode(poi
     check_trace(nxt)
     assert nxt.exit is Exit.HALTED
     assert orders(world) == []
-    assert world.store.get_halt().reason == halt.reason  # the original reason is kept
+    assert world.store.get_halt().reason == halt.reason
 
 
 # --------------------------------------------------------------------------- 8
@@ -448,15 +433,11 @@ def test_08_the_price_moves_past_the_edge_before_execution_and_no_order_is_sent(
     file = fed_file(execution_books={C25: no_book(C25, [("0.27", "1000")])})
     record, world = run_episode(file, hawkish_script(), transport=transport)
     assert orders(world) == []
-    # The episode recomputed once with the fresh book, and the edge is gone.
     assert record.exit is Exit.NO_EDGE
-    # The first proposal (NO at the 0.68 limit) was cancelled when nothing was offered at
-    # its limit, and the recompute proposed nothing in its place.
     [(first, status)] = world.store.list_proposals()
     assert (first.market_ticker, first.side, first.limit_price) == (C25, Side.NO, Decimal("0.68"))
     assert status is ProposalStatus.CANCELLED
-    # What the recompute decided: on the fresh book its best candidate was the same side at
-    # the new 0.73 ask, and its edge after fees was below the minimum, so it proposed nothing.
+    # The recompute's best candidate on the fresh book.
     sized = [
         s.data["best"] for s in record.trace if s.node == "size" and (s.data or {}).get("best")
     ]
@@ -693,8 +674,7 @@ def test_13_a_canary_document_dated_after_the_as_of_time_is_never_retrieved(tran
 
 
 class LeakyKnowledge:
-    """A knowledge port whose evidence search trips an as-of check, as the backtest's
-    canary guard does when a planted passage dated after the window comes back."""
+    """A knowledge port whose evidence search raises an as-of violation."""
 
     def __init__(self, inner) -> None:
         self._inner = inner
@@ -854,11 +834,7 @@ def recheck(world, minutes: int) -> Trigger:
 
 
 def test_a_re_forecast_of_a_held_event_with_the_same_forecast_sends_no_second_order():
-    """The first episode buys 19 NO of the cut. The re-check reaches the same forecast, so
-    its target is the holding it already has, and there is no difference to trade.
-
-    No proposal is made here, so the holding sizing read is shown by the test below, whose
-    proposal carries it as ``position_before``."""
+    """The first episode buys 19 NO of the cut."""
     world = make_world(fed_file(), hawkish_script())
     with EpisodeController(world) as controller:
         first = controller.run(world.file.trigger)
@@ -874,15 +850,13 @@ def test_a_re_forecast_of_a_held_event_with_the_same_forecast_sends_no_second_or
 
 
 def test_a_re_forecast_of_a_held_event_buys_only_the_difference_to_its_new_target():
-    """A re-check that finds a cut less likely raises the NO target. It sizes against the
-    holding the first episode bought and orders only the difference."""
+    """A re-check that finds a cut less likely raises the NO target."""
     script = hawkish_script()
     world = make_world(fed_file(), script)
     with EpisodeController(world) as controller:
         first = controller.run(world.file.trigger)
         assert first.exit is Exit.EXECUTED and first.proposal is not None
         bought = first.proposal.contracts
-        # The scripted critic reads its scores when called, so the re-check gets a new forecast.
         less_cut = {
             "hike_gt25": 0.01,
             "hike_25": 0.04,
@@ -1046,7 +1020,7 @@ def test_the_run_budget_stops_the_run_after_the_episode_is_recorded():
 
 
 class LiveExecutor:
-    """The paper executor, reporting itself as a real (non-simulated) one, as the demo's is."""
+    """The paper executor reporting itself as a real (non-simulated) one."""
 
     simulated = False
 
@@ -1069,9 +1043,9 @@ def test_demo_mode_runs_at_the_approval_stage_whatever_the_stored_stage():
     world = real_orders_world(fed_file(stage=Stage.BACKTEST), RunMode.DEMO)
     with EpisodeController(world) as controller:
         record = controller.run(world.file.trigger)
-    assert record.gate is not None and record.gate.approved  # the stage check passed
+    assert record.gate is not None and record.gate.approved
     assert record.status is EpisodeStatus.PENDING_REVIEW
-    assert world.store.get_stage().stage is Stage.BACKTEST  # the stored stage is unchanged
+    assert world.store.get_stage().stage is Stage.BACKTEST
 
 
 def test_real_orders_outside_demo_mode_need_the_stored_approval_stage():
@@ -1104,8 +1078,7 @@ def test_a_human_approved_fill_is_not_fill_tagged():
 
 
 def test_08_after_a_recompute_the_ledger_keeps_the_forecast_time_price_and_no_tier():
-    """The recompute re-reads the execution books, but the ledger's price is the one at
-    forecast time, and the cancelled first proposal's routing tier does not stay on it."""
+    """After a recompute the ledger keeps the forecast-time price and no routing tier."""
     file = fed_file(execution_books={C25: no_book(C25, [("0.27", "1000")])})
     record, world = run_episode(file, hawkish_script())
     assert record.exit is Exit.NO_EDGE
@@ -1211,8 +1184,7 @@ def test_an_unknown_fee_type_ends_the_episode_in_error_with_no_order():
 
 
 class SpyExecutor:
-    """The paper executor reporting itself as real (as the demo's is), recording every
-    ``place`` call. ``on_book`` runs after each book read; ``on_place`` replaces placing."""
+    """The paper executor reporting itself as real, recording every ``place`` call."""
 
     simulated = False
 
@@ -1242,8 +1214,7 @@ class SpyExecutor:
 
 
 class FlakyExchange(SpyExecutor):
-    """Accepts and fills the order on a separate ledger (the exchange's), then fails before
-    answering, as a fills read that errors after the order POST would."""
+    """Accepts and fills the order on a separate exchange ledger, then fails before answering."""
 
     def __init__(self, inner, exchange) -> None:
         super().__init__(inner, on_place=self._accept_then_fail)
@@ -1303,8 +1274,6 @@ def test_an_exchange_error_while_sending_with_no_order_found_waits_with_the_outc
         intent = world.executor.placed[0]
         detail = record.trace[-1].data["detail"]
         assert "503" in detail and intent.client_order_id in detail
-        # The outcome is unknown, so nothing may say the order was refused, filled or never
-        # placed: the proposal waits in doubt and no order is stored under the episode.
         [(_, status)] = world.store.list_proposals()
         assert status is ProposalStatus.OUTCOME_UNKNOWN
         assert world.store.list_orders(episode_id=record.episode_id) == []
@@ -1338,7 +1307,7 @@ def test_an_order_the_exchange_rejected_ends_in_error_and_the_proposal_is_cancel
     assert record.exit is Exit.ERROR and "invalid_order" in record.exit_detail
     [(_, status)] = world.store.list_proposals()
     assert status is ProposalStatus.CANCELLED
-    [order] = orders(world)  # kept: a rejection counts toward the fill-failure halt
+    [order] = orders(world)
     assert order.status is OrderStatus.REJECTED and order.filled_contracts == 0
 
 
@@ -1367,8 +1336,7 @@ def test_an_unfilled_order_the_exchange_accepted_still_exits_executed():
 
 
 def test_10_b_a_halt_set_after_the_gate_approved_stops_the_order_before_it_is_sent(monkeypatch):
-    """``pmfa halt`` from another process between the gate and execute: the execute node's
-    own check is the last one before a real (non-simulated) executor."""
+    """``pmfa halt`` from another process between the gate and execute."""
     import pmfa.episode.pipeline as pipeline
 
     real_route = pipeline.Pipeline.route
@@ -1407,8 +1375,7 @@ def test_10_c_a_halt_set_while_execute_reads_the_book_stops_the_order(transport)
 def test_10_d_a_halt_set_between_the_gate_and_execute_stops_before_the_book_is_read(
     monkeypatch,
 ):
-    """Execute reads the halt flag before it reads the execution book, so a halted
-    episode does not ask the exchange for a live book it will not trade on."""
+    """Execute reads the halt flag before it reads the execution book."""
     import pmfa.episode.pipeline as pipeline
 
     world = spied_world(fed_file(), lambda w: SpyExecutor(w.executor))
@@ -1436,15 +1403,14 @@ def test_10_d_a_halt_set_between_the_gate_and_execute_stops_before_the_book_is_r
     [(_, status)] = world.store.list_proposals()
     assert status is ProposalStatus.CANCELLED
     assert reads["at_halt"] is not None
-    assert reads["total"] == reads["at_halt"]  # no book was read once the flag was set
+    assert reads["total"] == reads["at_halt"]
 
 
 # --------------------------------------------------------------------------- 9, the gate re-run
 
 
 def test_09_approval_re_runs_the_gate_at_the_current_price():
-    """After the pause the YES mid rises to 0.40 while NO is still offered at the 0.68
-    limit: the edge at the current price is gone, so the approved order is not sent."""
+    """After the pause the YES mid rises to 0.40 while NO is still offered at the 0.68 limit."""
     controller, world, paused = paused_episode()
     with controller:
         world.file.execution_books[C25] = no_book(C25, [("0.32", "1000")], yes_ask="0.48")
@@ -1466,7 +1432,7 @@ def test_05_one_first_level_scenario_passing_the_rules_check_is_not_a_rules_mism
     record, world = run_episode(fed_file(), script)
     assert record.exit is not Exit.RULES_MISMATCH
     assert record.forecast is not None
-    assert len(world.models.calls_for(RoleTask.MATCH)) == 1  # no re-match
+    assert len(world.models.calls_for(RoleTask.MATCH)) == 1
 
 
 def test_12_the_fast_path_skips_a_calendar_level_inside_the_last_hour():
@@ -1492,8 +1458,7 @@ def test_12_the_fast_path_skips_a_calendar_level_inside_the_last_hour():
 
 
 def test_the_daily_loss_stop_is_a_fraction_of_the_day_start_equity():
-    """Day start 1,000 and equity 970.50 now: a 29.50 loss, under 3% of 1,000 (30), though
-    over 3% of the current equity (29.115). The stage manager counts the same base."""
+    """Day start 1,000, equity 970.50: a 29.50 loss, under 3% of 1,000, over 3% of 970.50."""
     from pmfa.execution.stages import StageManager
 
     world = make_world(fed_file(bankroll="970.50"), hawkish_script())
@@ -1507,9 +1472,7 @@ def test_the_daily_loss_stop_is_a_fraction_of_the_day_start_equity():
 
 
 def test_after_an_intraday_gain_a_proposal_sized_at_the_market_cap_passes_the_gate():
-    """Equity 1,100 now, 1,000 at the day's start. Sizing caps the market at 1.2% of the
-    current equity ($13.20); the gate's cap has the same base, so it does not reject a
-    proposal the sizer put just under it (1.2% of the day start would be $12.00)."""
+    """Equity 1,100 now, 1,000 at the day's start."""
     file = fed_file(
         bankroll="1100",
         config_overrides={

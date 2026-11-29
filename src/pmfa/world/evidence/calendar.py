@@ -1,38 +1,4 @@
-"""The release calendar: FOMC decision days and BLS CPI and Employment Situation releases.
-
-Each entry is a :class:`~pmfa.records.evidence.ScheduledEvent` with a stable id:
-
-- ``fomc_decision:2026-12-09``: the decision day (the meeting's last day), at the
-  statement time, 2:00 p.m. Eastern;
-- ``cpi_release:2026-11``: the CPI release for the reference month, 8:30 a.m. Eastern;
-- ``employment_situation:2026-11``: the Employment Situation release, 8:30 a.m. Eastern.
-
-Where the dates come from
--------------------------
-**FOMC.** The meeting table on https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm,
-one panel per year with a row per meeting (``div.fomc-meeting``: a month label
-and a day range such as ``27-28``, with ``*`` marking a meeting with a Summary
-of Economic Projections). The statement comes out at 2:00 p.m. Eastern on the
-last day (the page lists the statement time of every past meeting as 2:00 p.m.).
-The Monetary Policy Strategy Meeting row has no decision and is left out. Dates
-are tentative until confirmed at the previous meeting, so rebuild the calendar
-when the page changes.
-
-**BLS.** Two sources, in this order:
-
-1. the schedule tables at https://www.bls.gov/schedule/news_release/cpi.htm and
-   ``.../empsit.htm`` (columns: reference month, release date, release time),
-   parsed by :func:`parse_bls_schedule` when the fetcher is allowed in;
-2. ``bls_schedule.json`` next to this module: the official 2026 and 2027 dates,
-   with where and when they were read. Schedules are facts. A date on the site
-   replaces the committed one for the same reference month.
-
-``www.bls.gov`` refuses a plain automated client (see ``pmfa.world.evidence.bls``),
-so in practice the committed file is what builds the BLS part. BLS also has
-``.ics`` files under ``/schedule/``; they sit behind the same refusal and are not used.
-The Public Data API (``api.bls.gov``) answered without a key, but it serves data
-series, not release dates or release text, so it is not used either.
-"""
+"""The release calendar: FOMC decision days and BLS CPI and Employment Situation releases."""
 
 from __future__ import annotations
 
@@ -100,7 +66,7 @@ def parse_fomc_calendar(markup: str) -> list[FomcMeeting]:
             if month_cell is None or date_cell is None:
                 continue
             if "Strategy Meeting" in row.get_text(" "):
-                continue  # a discussion meeting: no decision, no statement
+                continue
             months = [_month_number(p) for p in re.findall(r"[A-Za-z]{3,}", month_cell.get_text())]
             label = date_cell.get_text(" ")
             days = [int(d) for d in re.findall(r"\d+", label)]
@@ -140,13 +106,7 @@ _RELEASE_TIME = re.compile(r"^(\d{1,2}):(\d{2}) ?([AP])M$", re.IGNORECASE)
 
 
 def parse_bls_schedule(markup: str) -> dict[str, tuple[date, time]]:
-    """Rows of a BLS release-schedule table: ``{"2026-11": (date(2026, 12, 10), time(8, 30))}``.
-
-    The table has three columns: reference month (``November 2026``), release
-    date (``Dec. 10, 2026``) and release time (``08:30 AM``). Rows are found by
-    what their cells look like, not by class names, so a restyled page still
-    parses. A row that does not match is ignored.
-    """
+    """Rows of a BLS release-schedule table: ``{"2026-11": (date(2026, 12, 10), time(8, 30))}``."""
     soup = BeautifulSoup(markup, "lxml")
     out: dict[str, tuple[date, time]] = {}
     for tr in soup.find_all("tr"):
@@ -223,14 +183,7 @@ def build_calendar(
     use_fomc: bool = True,
     use_bls_site: bool = True,
 ) -> tuple[ReleaseCalendar, list[str]]:
-    """The calendar and notes on where each part came from.
-
-    ``fomc_markup`` is the FOMC calendar page if the caller already has it;
-    otherwise it is fetched (``use_fomc=False`` leaves FOMC out). BLS dates start from the committed file; the BLS
-    schedule pages are tried through ``fetcher`` (when ``use_bls_site``) and
-    their dates replace the committed ones. A refusal from BLS is not an error:
-    it is noted and the committed dates stand.
-    """
+    """The calendar and notes on where each part came from."""
     notes: list[str] = []
     events: list[ScheduledEvent] = []
     if use_fomc:

@@ -1,10 +1,4 @@
-"""Opt-in: read the balance and one market from the Kalshi demo exchange. Never runs in CI.
-
-Runs only with ``PMFA_SMOKE=1`` and the demo credentials (``KALSHI_DEMO_KEY_ID`` plus
-``KALSHI_DEMO_PRIVATE_KEY`` or ``KALSHI_DEMO_PRIVATE_KEY_PATH``) in the environment.
-It is read-only: it signs one balance request and reads one followed-series market,
-and it places no order.
-"""
+"""Opt-in: read the balance and one market from the Kalshi demo exchange."""
 
 from __future__ import annotations
 

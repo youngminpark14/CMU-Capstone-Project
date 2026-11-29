@@ -1,23 +1,4 @@
-"""A tiny frozen world for the backtest tests, and scripted roles that answer every task.
-
-Two settled events, written through ``SnapshotStore`` and ``CorpusStore`` under a
-temporary data directory:
-
-- ``KXFEDDECISION-26AUG``: three markets (hold, cut 25, hike 25), closes
-  2026-08-20 18:00 UTC, resolved hold (``-H0`` YES).
-- ``KXCPIYOY-26AUG``: three strikes (above 2.8, 2.9, 3.0), closes 2026-08-25
-  12:29 UTC, resolved 2.9 (above 2.8 YES, the others NO).
-
-Hourly candles at constant quotes cover each market from its open to its
-close. The hold market also has one-minute candles for two hours around the
-first document, so that one fill is priced from a minute candle and the rest
-use the hourly fallback. Three documents: Fed statement (Aug 10), CPI release
-(Aug 14), Fed speech (Aug 21, after the Fed event settled).
-
-The scripted roles are deterministic and confident: the critic and the
-baseline put 0.9 on hold and most of the CPI mass between 2.8 and 3.0, so the
-pipeline finds edge against the 0.60 hold price and buys YES.
-"""
+"""A tiny frozen world for the backtest tests, and scripted roles that answer every task."""
 
 from __future__ import annotations
 
@@ -429,7 +410,7 @@ ALL_SYSTEMS = ["market", "prompt_only", "single_pass", "single_pass_similarity",
 
 
 class CappedModels:
-    """Scripted models whose run meter trips after ``allowed`` calls, as the gateway's would."""
+    """Scripted models whose run meter trips after ``allowed`` calls."""
 
     def __init__(self, inner: ScriptedModels, allowed: int) -> None:
         self.inner = inner

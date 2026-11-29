@@ -1,11 +1,4 @@
-"""The trading pass when two news triggers share one instant and the first one's order fills.
-
-A second Fed statement document is published at the same moment as the first
-(the real corpus has such a pair). The first episode buys the hold market,
-which fills from the one-minute candle ending two minutes after the trigger.
-The second episode must not decide before that fill existed, so it starts at
-the fill's time, with that time as its as-of time, and sizes on the holding.
-"""
+"""The trading pass when two news triggers share one instant and the first one's order fills."""
 
 from __future__ import annotations
 

@@ -1,27 +1,4 @@
-"""The backtest world: the frozen snapshot and corpus behind the episode's ports, read as of a clock.
-
-``BacktestData`` opens the two halves of the frozen data (``pmfa data build``
-writes them under ``config.paths``) and builds, or reopens, a persistent
-retrieval index over them. The index directory is named by a key made of the
-snapshot manifest, the corpus manifest, the embedder's identity, the chunking
-settings, the canary text and ``INDEX_FORMAT``, so a rebuilt snapshot or
-corpus, another embedder, or code that stores rows of another shape gets a
-fresh index and never a stale one.
-
-The index also holds a **canary**: a document dated a day after the end of
-the window whose text contains ``config.evaluation.canary_text`` and the words
-every query uses. It is placed in the evidence index only, not in the corpus,
-so the Evidence port never sees it, and the as-of filter inside retrieval is
-the only thing that keeps it out. ``CanaryGuard`` wraps the Knowledge port
-and raises ``LeakageDetected`` the moment any retrieval returns one of its
-passages; the runner also scans every finished episode for it. ``LeakageDetected``
-is an ``AsOfViolation``, which the episode pipeline never turns into an exit,
-so a leak aborts the run wherever it is found.
-
-``build_backtest_world`` assembles the ports for one simulated clock and one
-state store. There is no web access anywhere in it: the exchange is the
-snapshot, the evidence is the stored corpus, and nothing holds a fetcher.
-"""
+"""The backtest world: the frozen snapshot and corpus behind the ports, read as of a clock."""
 
 from __future__ import annotations
 
@@ -53,45 +30,25 @@ if TYPE_CHECKING:
     from pmfa.knowledge.retriever import ChromaKnowledge
 
 INDEX_MARKER = "pmfa_backtest_index.json"
-"""Written into a finished index directory; an index without it is rebuilt."""
+"""Marker file written into a finished index directory."""
 
 INDEX_FORMAT = 3
-"""The shape of the rows the index stores, part of the index key.
-
-Bump it whenever the stored rows change shape, so an index cached by older code
-is rebuilt rather than reused. 2: the events index holds one row per listing
-change of an event instead of one row with its full strike list. 3: each of
-those rows carries the event's own close time, which the events search uses to
-offer the next event of each series.
-"""
+"""Version of the row shape the index stores; part of the index key."""
 
 CANARY_SOURCE = "canary.invalid"
 CANARY_TOPIC = (
     "federal funds rate decision hold cut hike basis points FOMC statement Committee "
     "consumer price index CPI inflation twelve months percent increase release"
 )
-"""Words every baseline and pipeline query shares, so the canary would rank first if it leaked."""
+"""Words every baseline and pipeline query shares, placed in the canary document."""
 
 
 class LeakageDetected(AsOfViolation):
-    """A retrieval or an episode reached the canary document: the as-of rule failed. The run aborts.
-
-    It is an ``AsOfViolation`` so that the episode pipeline re-raises it instead of
-    ending one episode in exit ``error`` and letting the run continue.
-    """
+    """A retrieval or an episode reached the canary document: the as-of rule failed."""
 
 
 def backtest_config(config: Config) -> Config:
-    """``config`` as a backtest runs it. Two settings are forced; everything else is unchanged.
-
-    - ``state.transport`` is ``direct``. The in-process MCP transport exercises the
-      same service methods at a throughput cost that a backtest of many episodes
-      does not need.
-    - ``models.refusal_fallback`` is ``off``. With the server-side fallback, a request
-      that one model declines is answered by another, and a run checks the knowledge
-      cutoff of the assigned models only. In a backtest a declined request is an
-      unusable answer instead, so no unchecked model can answer a scored forecast.
-    """
+    """``config`` as a backtest runs it."""
     return config.model_copy(
         update={
             "state": config.state.model_copy(update={"transport": "direct"}),
@@ -116,11 +73,7 @@ def canary_hits(passages: Iterable[Passage], *, canary_doc_id: str, canary_text:
 
 
 class CanaryGuard:
-    """The Knowledge port with a tripwire: any passage of the canary raises ``LeakageDetected``.
-
-    Every method of the wrapped knowledge is forwarded; ``search_evidence`` and
-    ``get_passages`` are checked before their results are returned.
-    """
+    """The Knowledge port with a tripwire: any passage of the canary raises ``LeakageDetected``."""
 
     def __init__(
         self,
@@ -137,7 +90,7 @@ class CanaryGuard:
 
     @property
     def checked_retrievals(self) -> int:
-        """Retrieval calls checked so far, by this guard and every ``with_ranking`` variant of it."""
+        """Retrieval calls checked so far by this guard and its ``with_ranking`` variants."""
         return self._counts["retrievals"]
 
     def _check(self, passages: list[Passage], where: str) -> None:
@@ -170,13 +123,7 @@ class CanaryGuard:
         return found
 
     def with_ranking(self, ranking: str) -> CanaryGuard:
-        """The same index and guard with ``retrieval.ranking`` set to ``ranking``.
-
-        The ranking variants of the single-pass baseline share one index; only
-        the ranking step differs, so the inner knowledge is copied shallowly
-        with a changed configuration. The variant shares this guard's count of
-        checked retrievals.
-        """
+        """The same index and guard with ``retrieval.ranking`` set to ``ranking``."""
         variant = copy.copy(self.inner)
         config: Config = variant.config
         variant.config = config.model_copy(
@@ -212,11 +159,7 @@ def _stable_json(value: Any) -> str:
 
 
 class BacktestData:
-    """The frozen snapshot and corpus, the release calendar, the canary, and the retrieval index.
-
-    ``index_root`` defaults to ``config.paths.index_dir()``. The index is built
-    on first use (``ensure_index``) and reused while its key matches.
-    """
+    """The frozen snapshot and corpus, the release calendar, the canary, and the retrieval index."""
 
     def __init__(self, config: Config, *, index_root: str | Path | None = None) -> None:
         self.config = config
@@ -245,9 +188,6 @@ class BacktestData:
         self.embedder_identity = make_embedder(config.retrieval.embedder).identity
         retrieval = config.retrieval
         material = {
-            # What was dropped does not change what is indexed. The content digest is left
-            # out too: recording it must not move the key of a snapshot built before it was
-            # recorded (``built_at`` already tells one build from another).
             "snapshot": self.snapshot_manifest.model_dump(
                 mode="json", exclude={"dropped_events", "content_sha256"}
             ),
@@ -304,7 +244,7 @@ class BacktestData:
     # -- the index
 
     def ensure_index(self) -> Path:
-        """Build the persistent index for this key unless a finished one exists. Returns its path."""
+        """Build the persistent index for this key unless a finished one exists."""
         if (self.index_path / INDEX_MARKER).exists():
             return self.index_path
         from pmfa.knowledge.retriever import ChromaKnowledge
@@ -339,12 +279,7 @@ class BacktestData:
         return {**info, "path": str(path)}
 
     def knowledge(self, working_copy: str | Path | None = None) -> ChromaKnowledge:
-        """The retrieval index: a fresh working copy in ``working_copy``, or the shared one.
-
-        A run writes resolved forecasts into the ledger index, so each pass of a
-        run gets its own copy and the shared index keeps only documents and
-        events.
-        """
+        """The retrieval index: a fresh working copy in ``working_copy``, or the shared one."""
         from pmfa.knowledge.retriever import ChromaKnowledge
 
         base = self.ensure_index()
@@ -382,26 +317,7 @@ def build_backtest_world(
     models: Models,
     knowledge: Any | None = None,
 ) -> World:
-    """The ports of a backtest, all read as of ``clock``.
-
-    - Exchange: ``SnapshotExchange`` over the snapshot.
-    - Evidence: ``FrozenEvidence`` over the corpus and its release calendar.
-    - Knowledge: ``knowledge`` (default: the shared index) behind a ``CanaryGuard``.
-    - Executor: a ``PaperExecutor`` with two books. ``execution_book``, which the
-      pipeline decides with (the price re-read before sending, the one
-      recompute, the second gate, routing's price move) and which marks equity,
-      is the exchange's as-of book: nothing priced after the clock's time. The
-      order itself fills against the snapshot's execution book at the clock's
-      time (the first one-minute candle after the as-of time plus the latency,
-      on the conservative side, else the hourly fallback, else empty), which no
-      decision sees. A limit that candle does not meet leaves the order unfilled.
-      That fill book is dated at the end of its candle, so the order's outcome
-      counts in the account only from then, not from the clock's time.
-    - Review policy ``FILL_TAGGED``: with no human present, approve-tier
-      proposals are filled and tagged, so reports can separate them.
-    - ``state.transport`` is forced to ``direct`` for throughput, and the server-side
-      refusal fallback is forced off (see ``backtest_config``).
-    """
+    """The ports of a backtest, all read as of ``clock``."""
     from pmfa.execution.paper import PaperExecutor
 
     config = backtest_config(config)

@@ -1,25 +1,4 @@
-"""The outcome resolver: write settled results back to the ledger, the paper account, and the traces.
-
-``resolve_outcomes(world, now=None)`` looks at every market that has an
-unresolved ledger entry, or fills and no settlement yet (an open paper holding,
-or one traded back to flat). For each one whose result the Exchange port now
-shows (as of the world's clock), it
-
-1. writes the outcome and the Brier scores onto the market's ledger entries
-   (``StateStore.resolve_market``);
-2. settles the paper account's market (``PaperExecutor.settle``, when the
-   executor has it), so every fill in it gets its result;
-3. adds the newly resolved entries to the ledger index (``index_ledger``, when
-   the Knowledge implementation has it), so later critics see them as
-   calibration examples, never before their resolution time;
-4. computes the pruning audit of every affected episode that grew a scenario
-   tree, once the event's outcome is determined, and appends it to that
-   episode's trace as a ``resolution`` observation.
-
-Backtests call it before each scoring point (when the pipeline runs), before
-each news trigger, and at the end; the live modes call the same function. It is
-idempotent: a second call with nothing new settled changes nothing.
-"""
+"""Outcome resolver: writes settled results to the ledger, the paper account and the traces."""
 
 from __future__ import annotations
 
@@ -65,14 +44,11 @@ def _settled(market: Market) -> bool:
 
 
 def resolve_outcomes(world: World, *, now: datetime | None = None) -> ResolutionReport:
-    """Resolve everything the exchange now shows as settled. See the module docstring."""
+    """Resolve everything the exchange now shows as settled."""
     at = now if now is not None else world.clock.now()
     store = world.store
     open_entries = [e for e in store.ledger() if e.outcome is None]
     settled_before = {ticker for ticker, _, _ in store.list_settlements()}
-    # Every market the account traded, not only those still held: YES and NO
-    # net against each other, so a position bought back to flat is no longer a
-    # holding, yet its fills still need the settlement for their P&L.
     traded = {f.market_ticker for f in store.list_fills()} | {
         p.market_ticker for p in world.executor.positions()
     }
@@ -130,7 +106,7 @@ def resolve_outcomes(world: World, *, now: datetime | None = None) -> Resolution
 
 
 def _audits(world: World, resolved: list[LedgerEntry], at: datetime) -> list[EpisodeAudit]:
-    """Pruning audits for episodes with resolved entries and no audit yet, appended to their traces."""
+    """Pruning audits for newly resolved episodes, appended to their traces."""
     store = world.store
     out: list[EpisodeAudit] = []
     for episode_id in dict.fromkeys(e.episode_id for e in resolved):
@@ -150,12 +126,9 @@ def _audits(world: World, resolved: list[LedgerEntry], at: datetime) -> list[Epi
         sc = world.config.follow.for_ticker(event.series_ticker)
         if sc is None:
             continue
-        # The tree was built on the markets listed at the episode's as-of time;
-        # a ladder strike added later would change the bins, so it is left out.
         listed = [m for m in event.markets if m.open_time <= episode.as_of]
         forecast = episode.forecast
         if forecast is not None and forecast.market_probabilities:
-            # An episode focused on one market (``pmfa ask``) forecast only that one.
             listed = [m for m in listed if m.ticker in forecast.market_probabilities]
         if not listed or not all(_settled(m) for m in listed):
             continue

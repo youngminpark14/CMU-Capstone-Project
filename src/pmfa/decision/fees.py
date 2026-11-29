@@ -1,11 +1,4 @@
-"""Exchange trading fees.
-
-The exchange charges a quadratic fee on the expected earnings of a trade:
-``rate x multiplier x contracts x price x (1 - price)``, rounded up to the next
-cent. The taker rate is 0.07. The maker rate depends on the series' fee type.
-Fee type and multiplier always come from the ``Series`` record, so a schedule
-change on the exchange is a data change here, never a code change.
-"""
+"""Exchange trading fees."""
 
 from __future__ import annotations
 
@@ -16,12 +9,9 @@ from pmfa.records.base import CENT, ONE, ZERO
 from pmfa.records.market import Series
 
 TAKER_RATE = Decimal("0.07")
-"""The General Trading Fees rate for orders that take liquidity."""
+"""The fee rate for orders that take liquidity."""
 
-# Maker rates per fee type. The OpenAPI document describes the types:
-# ``quadratic`` is the general table with no maker fee;
-# ``quadratic_with_maker_fees`` adds maker fees at a quarter of the taker rate (0.0175);
-# ``quadratic_with_combo_maker_fees`` is the same structure with a 0.5 maker multiplier.
+# Maker rate for each fee type.
 _MAKER_RATES: dict[str, Decimal] = {
     "quadratic": ZERO,
     "quadratic_with_maker_fees": Decimal("0.0175"),
@@ -29,14 +19,11 @@ _MAKER_RATES: dict[str, Decimal] = {
 }
 
 KNOWN_FEE_TYPES = frozenset(_MAKER_RATES)
-"""Fee types this module can price. ``flat`` (the Specific Trading Fees Table) is not one."""
+"""Fee types this module can price."""
 
 
 class UnknownFeeType(PmfaError, ValueError):
-    """The series uses a fee type whose formula this module does not know.
-
-    Pricing it with a guess would misstate every edge, so sizing refuses instead.
-    """
+    """The series uses a fee type whose formula this module does not know."""
 
 
 def fee_rate(fee_type: str, *, taker: bool = True) -> Decimal:
@@ -86,10 +73,7 @@ def fee(
     multiplier: Decimal,
     taker: bool = True,
 ) -> Decimal:
-    """The fee for one order of ``contracts`` at ``price``, rounded up to the cent.
-
-    Raises ``UnknownFeeType`` for a fee type this module cannot price.
-    """
+    """The fee for one order of ``contracts`` at ``price``, rounded up to the cent."""
     return round_up_cent(exact_fee(contracts, price, fee_type, multiplier, taker=taker))
 
 

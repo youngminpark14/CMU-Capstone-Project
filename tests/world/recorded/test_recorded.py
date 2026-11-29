@@ -266,13 +266,11 @@ def test_built_world_seeds_the_store() -> None:
     assert [e.entry_id for e in store.ledger()] == ["ledger-oct-hold"]
     assert [f.fill_id for f in store.list_fills()] == ["prior-fill-1"]
     assert world.config.caps.max_contracts_per_order == 10
-    # Bankroll 2000, minus 5 x 0.60 + 0.09 for the prior NO fill. The sizing bankroll
-    # (balance().equity) keeps the holding at cost: 1996.91 + 5 x 0.60 = 1999.91.
+    # 2000 less 5 x 0.60 + 0.09 is 1996.91 cash; equity keeps the holding at cost: 1999.91.
     balance = world.executor.balance()
     assert balance.cash == Decimal("2000") - Decimal("3.09")
     assert balance.equity == Decimal("2000") - Decimal("0.09")
-    # The seeded equity point is marked: CUT has no recorded book, so its NO bid is
-    # 1 - 0.38 (the YES ask) = 0.62, and 1996.91 + 5 x 0.62 = 2000.01.
+    # The seeded equity point marks CUT at its NO bid 1 - 0.38 = 0.62: 1996.91 + 3.10 = 2000.01.
     assert store.equity_series() == [(AS_OF, Decimal("2000.01"))]
     [position] = world.executor.positions(EVENT)
     assert (position.market_ticker, position.side, position.contracts) == (CUT, Side.NO, 5)

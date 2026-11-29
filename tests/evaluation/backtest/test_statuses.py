@@ -57,8 +57,7 @@ def test_a_cap_in_the_trading_pass_leaves_the_scoring_systems_run(
 def test_a_cap_in_the_last_trading_trigger_still_leaves_the_pipeline_partial(
     data_config: Config, tmp_path: Path
 ) -> None:
-    """The capped trigger counts as done (its episode ran and ended error), so a count of
-    every trigger does not mean the pass was whole."""
+    """The capped last trigger counts as done, yet the pipeline is still marked partial."""
     probe = CappedModels(scripted(data_config), 10**6)
     run_backtest(
         data_config, run_dir=tmp_path / "probe", systems=["pipeline"], models=probe, score=False
@@ -170,7 +169,7 @@ def test_the_leakage_section_says_what_the_canary_guarded(
         models=scripted(data_config),
     )
     checks = manifest.leakage_checks
-    # Six points, each retrieved once per single-pass variant (the ranking variants share a count).
+    # Six points, each retrieved once per single-pass variant.
     assert checks["index_built"] is True and checks["retrievals_checked"] == 12
     leakage = build_report(run_dir).read_text().split("## How look-ahead was prevented", 1)[1]
     assert "guarded 12 retrieval call(s) and 0 finished episode(s)" in leakage

@@ -24,7 +24,7 @@ def test_429_then_success_backs_off_and_returns_the_body() -> None:
     body = client(fake, sleeps=sleeps).get("/series/KXFEDDECISION")
     assert body["series"]["ticker"] == "KXFEDDECISION"
     assert len(fake.requests) == 2
-    assert 2.785 in sleeps.calls  # waited at least the advertised reset
+    assert 2.785 in sleeps.calls
 
 
 def test_recorded_429_body_maps_to_exchange_error_after_retries() -> None:

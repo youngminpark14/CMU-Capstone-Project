@@ -57,11 +57,7 @@ TAIL = {"cut_25": 1.0}
 
 
 def three_level_world() -> ScriptedModels:
-    """Root -> A, B, C (0.5, 0.3, 0.2) -> three children each (0.6, 0.3, 0.1) -> one leaf each.
-
-    Every scenario says cut 25 has probability 0.49, except C3 (path mass 0.02), which
-    says 1.0: without C3 the forecast sits below the 0.50 price, with it just above.
-    """
+    """Root -> A, B, C (0.5, 0.3, 0.2) -> three children each (0.6, 0.3, 0.1) -> one leaf each."""
     thoughts = {(L1.scheduled_event_id, None): [thought("A"), thought("B"), thought("C")]}
     specs = {"A": Spec(0.5, BASE), "B": Spec(0.3, BASE), "C": Spec(0.2, BASE)}
     for parent in "ABC":
@@ -123,8 +119,7 @@ def test_protected_slot_expands_a_trade_flipping_scenario_and_freezes_one_that_c
 
 
 def test_a_scenario_whose_removal_flips_the_side_is_protected_even_within_one_risk_unit():
-    # Bankroll $10,000: one risk unit is $100, and the flip from YES ($5) to NO ($5)
-    # moves the cost by only $10, so the flip rule alone puts C3 in the protected slot.
+    # Bankroll $10,000: the YES-to-NO flip moves the cost $10, under the $100 risk unit.
     models = three_level_world()
     result = engine(models).run(request(FED, SPACE, [L1, L2, R], bankroll="10000"))
     nodes = by_claim(result.nodes)
@@ -144,9 +139,7 @@ def _linear_size(forecast: Forecast) -> SizingSummary:
 
 
 def test_of_two_qualifying_scenarios_the_one_that_moves_the_size_most_is_protected():
-    # Outside the depth-2 beam: removing B3 (mass 0.03, cut 0.7) moves about $3; removing
-    # C3 (mass 0.02, cut 1.0) about $5. Both exceed the $1 risk unit; C3, later in beam
-    # order, moves more.
+    # Removing B3 moves about $3 and C3 about $5: both over the $1 risk unit, C3 more.
     models = three_level_world()
     models.specs["B3"] = models.specs["B3-res"] = Spec(0.1, {**BASE, "cut_25": 0.7, "hold": 0.2})
     result = engine(models, size_fn=_linear_size).run(request(FED, SPACE, [L1, L2, R]))

@@ -1,15 +1,4 @@
-"""The gate: every limit re-verified in code before an order can be sent.
-
-The gate is deliberately independent of sizing. It never calls sizing code:
-it recomputes the shrunk probability, the fee, the edge-preserving bound, and
-every exposure from the context it is handed, with its own arithmetic (the
-bound is solved in closed form here, where sizing searches the ticks). A bug
-in one is then unlikely to be repeated in the other.
-
-The gate lists every failed check. It returns a verdict only: ``GateResult``
-has no order field, and the proposal is a frozen record, so nothing here can
-change what is sent.
-"""
+"""The gate: every limit re-verified in code before an order can be sent."""
 
 from __future__ import annotations
 
@@ -28,12 +17,7 @@ from pmfa.records.market import Market, Side
 def gate_edge_bound(
     p_side: Decimal, market: Market, side: Side, rate: Decimal, min_edge: Decimal
 ) -> Decimal | None:
-    """The highest valid tick ``t`` with ``p - t - rate x t x (1 - t) >= min_edge``, in closed form.
-
-    The condition is ``rate t^2 - (1 + rate) t + (p - min_edge) >= 0``; prices
-    below the smaller root qualify. The root is snapped down to a tick and the
-    result verified, stepping down a tick if decimal rounding put it one too high.
-    """
+    """The highest valid tick ``t`` with ``p - t - rate*t*(1 - t) >= min_edge``, in closed form."""
     slack = p_side - min_edge
     if slack <= ZERO:
         return None
@@ -100,9 +84,7 @@ def gate(proposal: Proposal, context: GateContext) -> GateResult:
         f"{n} contracts, cap {caps.max_contracts_per_order}",
     )
 
-    # Exposure after the order, at cost: contracts still held from before keep
-    # their cost basis; new contracts cost the limit price; the fee is cash out.
-    # The caps are fractions of the current equity, the base sizing caps on.
+    # Exposure after the order at cost: held contracts at basis, new ones at the limit, plus fee.
     bankroll = context.risk.bankroll
 
     in_event = [p for p in context.positions if p.event_ticker == proposal.event_ticker]
@@ -137,7 +119,6 @@ def gate(proposal: Proposal, context: GateContext) -> GateResult:
     guarded("dollars_per_event", event_test)
 
     risk = context.risk
-    # The loss stop is a fraction of the day-start equity, however equity moved since.
     loss_limit = caps.daily_loss_stop_fraction * risk.day_start_equity
     check(
         "daily_loss_stop",
@@ -178,7 +159,7 @@ def gate(proposal: Proposal, context: GateContext) -> GateResult:
 
     def edge_test() -> tuple[bool, str]:
         if n <= 0:
-            return True, ""  # a size of zero has no per-contract edge; positive_size rejects it
+            return True, ""
         if p_side is None:
             return False, "the book has no two-sided quote"
         order_fee = fee(n, limit, series.fee_type, series.fee_multiplier)

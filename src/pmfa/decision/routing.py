@@ -1,12 +1,4 @@
-"""Routing: who decides on a gated proposal (auto, approve, or halt), and the risk score.
-
-The risk score is the number of auto conditions that failed. Any stop
-condition halts. Auto is honored only at the autonomous stage; below it, a
-proposal that would have gone auto is sent to review and flagged as such. The
-flag shows on the review card, in the trace and in the reports, so a reader can
-see which reviewed trades code alone would have placed. The approval benchmark
-does not read it: it counts every human review alike.
-"""
+"""Routing: who decides on a gated proposal (auto, approve, or halt), and the risk score."""
 
 from __future__ import annotations
 

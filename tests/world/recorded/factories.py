@@ -1,13 +1,4 @@
-"""A small hand-made recorded world: one Fed-decision event with two markets.
-
-Trigger-time book for the hold market (``H0``)::
-
-    YES bids  0.60 x 50                 -> NO asks  0.40 x 50
-    NO bids   0.38 x 30, 0.36 x 40      -> YES asks 0.62 x 30, 0.64 x 40
-
-Documents: the trigger's minutes and a speech before the trigger, and a canary
-dated one day after it.
-"""
+"""A small hand-made recorded world: one Fed-decision event with two markets."""
 
 from __future__ import annotations
 
@@ -144,7 +135,7 @@ def prior_fill() -> Fill:
 
 
 def filled_order(fills: list[Fill]) -> OrderResult:
-    """A prior filled order holding ``fills`` (one order id), as a recorded world gives holdings."""
+    """A prior filled order holding ``fills``, all under one order id."""
     first = fills[0]
     return OrderResult(
         order_id=first.order_id,
@@ -212,7 +203,7 @@ def world_file(**changes: Any) -> RecordedWorldFile:
 
 
 class NoModels:
-    """A ``Models`` stand-in: these tests never call a model."""
+    """A ``Models`` stand-in that fails on any call."""
 
     def call(
         self, task: RoleTask, payload: Record, *, episode_id: str, slot: ModelSlot | None = None

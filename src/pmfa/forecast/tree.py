@@ -1,18 +1,4 @@
-"""The scenario tree: building nodes from generator thoughts, and validating critic scores.
-
-The critic's answer is checked in code before it touches the tree:
-
-- exactly one score per scenario (otherwise ``ModelOutputError``);
-- a rejected verdict, an unknown option id, a missing distribution, or option
-  probabilities that do not sum to 1 within ``OPTION_SUM_TOLERANCE`` make the
-  scenario rejected (all but the first with reason ``invalid distribution``);
-- categorical option probabilities are clipped at 0 and, within that tolerance,
-  normalised to sum to 1 (a partial answer, only ``hold`` at 0.6 say, is refused
-  rather than rescaled into a certainty it never stated); ladder quantiles go
-  through ``quantiles.bin_probabilities``;
-- sibling probabilities are clipped to [0, 1] and, if they sum to more than 1,
-  scaled down to sum to 1. The remainder is unexplored mass.
-"""
+"""The scenario tree: building nodes from generator thoughts, and validating critic scores."""
 
 from __future__ import annotations
 
@@ -38,10 +24,7 @@ from .quantiles import bin_probabilities
 INVALID_DISTRIBUTION = "invalid distribution"
 
 OPTION_SUM_TOLERANCE = 0.02
-"""How far a categorical answer's probabilities may sum from 1 and still be normalised.
-
-Rounding in a model's answer (three options at 0.33) stays inside it; a partial
-answer does not. The evaluation's baselines apply the same tolerance to theirs."""
+"""How far a categorical answer's probabilities may sum from 1 and still be normalised."""
 
 
 def make_node(
@@ -54,12 +37,7 @@ def make_node(
     index: int,
     thought: ScenarioThought,
 ) -> TreeNode:
-    """A proposed scenario from one generator thought.
-
-    The id includes the event: an episode that re-matches searches a second
-    event, possibly over the same calendar levels, and its nodes must not
-    overwrite the first search's.
-    """
+    """A proposed scenario from one generator thought."""
     parent_id = parent.node_id if parent is not None else None
     return TreeNode(
         node_id=stable_id(

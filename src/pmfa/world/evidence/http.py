@@ -1,25 +1,4 @@
-"""A polite fetcher for the official source sites.
-
-Federal Reserve and BLS pages are fetched with these rules, all of them in code
-so no caller can forget one:
-
-- **Generic User-Agent.** ``config.sources.user_agent`` is sent as is. It names
-  the client and nothing else: never a person, an email address, or a phone
-  number.
-- **Spacing.** At least ``config.sources.min_seconds_between_requests`` passes
-  between two requests to one host. The wait is measured on an injectable clock
-  and spent in an injectable ``sleep``, so tests run without waiting.
-- **Fetch once.** Every answer is stored on disk, keyed by URL, and later calls
-  read the stored copy. A refusal (``401``, ``403``, ``404``) is stored too, so
-  a refused URL is not asked again. Pass ``refresh=True`` to fetch again, which
-  the live poller needs for the listings that change; it is still spaced.
-- **A clear error when a site refuses.** ``401``, ``403``, ``429`` and ``451``
-  raise :class:`FetchRefused`; any other failure raises :class:`FetchError`.
-  Nothing retries, so a refusal is never answered with more traffic.
-
-Tests pass an ``httpx.MockTransport`` as ``transport``; nothing here opens a
-connection otherwise unless a caller builds the fetcher for a real run.
-"""
+"""A polite fetcher for the official source sites."""
 
 from __future__ import annotations
 
@@ -43,7 +22,7 @@ REFUSAL_STATUSES = frozenset({401, 403, 429, 451})
 """Statuses that mean "this site does not want this client", not "this page is missing"."""
 
 CACHED_FAILURE_STATUSES = frozenset({401, 403, 404, 410, 451})
-"""Failures worth remembering: asking again gets the same answer. 429 and 5xx are transient."""
+"""Failure statuses remembered in the disk cache."""
 
 
 class FetchError(PmfaError):
@@ -56,10 +35,7 @@ class FetchError(PmfaError):
 
 
 class FetchRefused(FetchError):
-    """The site refused this client (401, 403, 429 or 451).
-
-    Callers that have a manual path (BLS) catch this and fall back to it.
-    """
+    """The site refused this client (401, 403, 429 or 451)."""
 
 
 @dataclass(frozen=True)
@@ -73,7 +49,7 @@ class Fetched:
 
     @property
     def text(self) -> str:
-        """The body as text. A UTF-8 byte-order mark (federalreserve.gov's JSON has one) is dropped."""
+        """The body as text."""
         return self.content.decode("utf-8-sig", errors="replace")
 
 
@@ -175,10 +151,8 @@ class PoliteFetcher:
         try:
             response = self._client.get(url)
         except httpx.HTTPError as exc:
-            # The exception text can hold the URL only, never request headers.
             raise FetchError(url, None, f"could not reach {url}: {type(exc).__name__}") from exc
         status = response.status_code
-        # The spacing clock restarts when the answer arrives, so a slow answer is not a burst.
         self._last_request[host] = self._monotonic()
         if status in CACHED_FAILURE_STATUSES:
             self._write_cache(url, status, b"")

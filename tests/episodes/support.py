@@ -1,19 +1,4 @@
-"""Small recorded worlds and scripted roles for the episode tests.
-
-A Fed-decision event (five markets) and a CPI ladder (five strikes), their books,
-a handful of documents, the release calendar, and a ``Script`` that answers
-every role from tables: the Monitor names an event, the Researcher plans two
-queries and keeps every passage, the generator proposes scenarios keyed by
-(level, parent claim), and the critic scores them by claim.
-
-Default Fed prices (YES bid / ask) and the hawkish forecast the critic gives::
-
-    hike >25  0.01 / 0.03     0.01
-    hike 25   0.02 / 0.04     0.06
-    hold      0.61 / 0.63     0.70
-    cut 25    0.32 / 0.34     0.18   <- NO at 0.68 has the best edge after shrinkage
-    cut >25   0.01 / 0.03     0.05
-"""
+"""Small recorded worlds and scripted roles for the episode tests."""
 
 from __future__ import annotations
 
@@ -193,7 +178,7 @@ def book(
     no_bids: list[tuple[str, str]],
     at: datetime = AS_OF,
 ) -> OrderBook:
-    """A book from (price, contracts) levels, best first. A NO bid at q offers YES at 1 - q."""
+    """A book from (price, contracts) levels, best first."""
     return OrderBook(
         ticker=ticker,
         as_of=at,
@@ -380,7 +365,7 @@ def cpi_file(**changes: Any) -> RecordedWorldFile:
 
 @dataclass(frozen=True)
 class T:
-    """A scenario thought. ``cite`` defaults to the first passage the generator is shown."""
+    """A scenario thought."""
 
     claim: str
     outcomes: tuple[str, ...] = ()
@@ -417,7 +402,7 @@ def keep_all(payload: PassageSelectionInput) -> list[str]:
 
 @dataclass
 class Script:
-    """Every role's answers. ``fail`` makes a task raise instead of answering."""
+    """Every role's answers."""
 
     matches: list[str | None] = field(default_factory=lambda: [FED])
     plan: QueryPlan = DEFAULT_PLAN
@@ -578,11 +563,7 @@ def file_world(
     policy: ReviewPolicy = ReviewPolicy.PAUSE,
     seed: bool,
 ) -> RecordedWorld:
-    """A recorded world whose store is a file, as the live modes have it.
-
-    ``seed`` writes the stage and the first equity point (the first process
-    does); a second world built over the same file leaves it as it is.
-    """
+    """A recorded world whose store is a file, as the live modes have it."""
     from pmfa.execution.paper import PaperExecutor
     from pmfa.state.store import SqliteStore
 
@@ -632,16 +613,7 @@ def exchange_account(world: RecordedWorld) -> Any:
 
 
 class DoubtfulExchange:
-    """An executor whose answers about an order are scripted, for unknown order outcomes.
-
-    ``place`` records the intent in ``placed``, hands it to ``exchange`` (the exchange's
-    own record, which fills it) when ``accept`` is set, and then raises ``ExchangeError``,
-    as an answer lost on the way back would. Before any order is sent the exchange
-    answers lookups; after one is sent, ``find_order`` raises ``ExchangeError`` for the
-    next ``failures`` lookups (``crash`` instead raises ``RuntimeError`` once, as a
-    process dying there would), and then asks ``exchange``. Everything else is the
-    inner executor's. ``placed`` may be shared, so several worlds count one exchange.
-    """
+    """An executor whose answers about an order are scripted, for unknown order outcomes."""
 
     def __init__(
         self,
@@ -683,7 +655,7 @@ class DoubtfulExchange:
 
 
 def doubtful(world: RecordedWorld, exchange: Any = None, **settings: Any) -> RecordedWorld:
-    """``world`` with its executor wrapped in a ``DoubtfulExchange`` (see there)."""
+    """``world`` with its executor wrapped in a ``DoubtfulExchange``."""
     account = exchange if exchange is not None else exchange_account(world)
     return dataclasses.replace(
         world, executor=DoubtfulExchange(world.executor, account, **settings)

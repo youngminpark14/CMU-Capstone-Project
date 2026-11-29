@@ -1,41 +1,4 @@
-"""The model gateway: every live model call goes through ``Gateway.call``.
-
-Role and input record in, validated output record out. The gateway owns:
-
-- the map from ``ModelSlot`` to model, effort, and max_tokens (``config.models.slots``;
-  a task's default slot comes from ``records.roles.TASKS`` unless the caller names one);
-- validation against the task's output record, with one repair retry that shows
-  the model its unusable answer and what was wrong with it; a refusal, a
-  truncated answer, or an answer that fails its input check (``INPUT_CHECKS``:
-  a ``score`` answer must score each scenario asked for exactly once) gets the
-  same single retry; a second failure raises ``ModelOutputError``;
-- the meters and hard caps (``pmfa.models.meter``), checked before every call.
-  A call's cost is known only once it returns, so each live call (the repair
-  retry included) is checked at its worst case: ``input_token_bound`` of the
-  rendered prompt times the assigned model's input price, plus ``max_tokens``
-  times its output price, times the requests one attempt may send
-  (``sends_per_attempt``: the API client's own retries included, 1 for any
-  backend that does not say). A call that could take the episode or run dollar
-  cap past its limit is refused. An attempt that returns is charged the usage it
-  reports; one that fails in the API client is charged the whole reservation,
-  because each of its sends may have been answered and billed, and that charge
-  is also counted in ``failed_calls`` and ``failed_cost_usd``. So the meter never
-  ends above a cap, as far as the input-token bound holds (and a model served by
-  a fallback costs no more than the one assigned). What the meter cannot see:
-  when the client retried a send that timed out and the retry succeeded, only
-  the successful send's reported usage is charged, though the provider may have
-  billed the first one too. A cached answer costs the run nothing new and is
-  checked as any answer was before: against what was already charged. When the
-  seconds cap is enforced (live modes), each call's timeout is the configured
-  ``request_timeout_seconds`` or the episode's seconds left, whichever is shorter;
-- the content-addressed response cache (``pmfa.models.cache``); a cached answer
-  that fails its input check is treated as not cached;
-- cassette recording (``pmfa.models.cassette``).
-
-Roles are run by a ``RoleRunner`` (CrewAI or direct), which sends the prompt to
-a ``Backend``. Replay worlds use ``CassettePlayer`` and tests ``ScriptedModels``
-instead of this class; all three implement the ``Models`` port.
-"""
+"""The model gateway: every live model call goes through ``Gateway.call``."""
 
 from __future__ import annotations
 
@@ -73,12 +36,7 @@ INPUT_OVERHEAD_TOKENS = 1000
 
 
 def input_token_bound(prompt: Prompt, output_type: type[Record]) -> int:
-    """An upper estimate of a call's input tokens, for its worst-case cost.
-
-    A token covers at least one byte of text, so the UTF-8 bytes of the system text,
-    the user text, and the output record's JSON schema bound the tokens they make;
-    ``INPUT_OVERHEAD_TOKENS`` covers the request's own framing.
-    """
+    """An upper estimate of a call's input tokens, for its worst-case cost."""
     import json
 
     schema = json.dumps(output_type.model_json_schema())
@@ -99,7 +57,7 @@ def _one_score_each(payload: ScoreInput, output: ScoreOutput) -> str:
 
 
 INPUT_CHECKS: dict[RoleTask, Callable[[Any, Any], str]] = {RoleTask.SCORE: _one_score_each}
-"""Checks a schema cannot state because they need the input: (input, output) -> problem or ""."""
+"""Output checks that need the input: (input, output) -> problem or ""."""
 
 
 def _input_problem(task: RoleTask, payload: Record, output: Record) -> str:
@@ -143,13 +101,7 @@ class Gateway:
         enforce_seconds: bool = False,
         timer: Callable[[], float] = time.monotonic,
     ) -> None:
-        """Build a gateway.
-
-        ``runner`` defaults to the one ``config.models.roles_runner`` selects,
-        over ``backend`` (default: ``AnthropicBackend``). ``cache_dir`` turns the
-        response cache on. ``recorder`` records cassettes. ``enforce_seconds``
-        turns on the per-episode seconds cap (the live modes set it).
-        """
+        """Build a gateway."""
         self.config = config
         if runner is None:
             runner = make_runner(config, backend or AnthropicBackend.from_config(config))
@@ -160,7 +112,7 @@ class Gateway:
         self._timer = timer
         backend_used = getattr(runner, "backend", None)
         self.sends_per_attempt = max(1, int(getattr(backend_used, "sends_per_attempt", 1)))
-        """Requests one attempt may send, as the backend says; each is reserved at its worst case."""
+        """Requests one attempt may send, each reserved at its worst case."""
 
     # ------------------------------------------------------------------ the port
 
@@ -195,9 +147,9 @@ class Gateway:
         if hit is not None and _input_problem(
             task, payload, spec.output_type.model_validate(hit.output)
         ):
-            hit = None  # stored before the input check existed: ask the model again
+            hit = None
         if hit is not None:
-            self._check(episode_id, entry)  # nothing new to pay: what is spent decides
+            self._check(episode_id, entry)
             return self._from_cache(hit, episode_id, entry)
 
         worst = self._worst_case(spec.output_type, assignment, prompt)
@@ -287,16 +239,7 @@ class Gateway:
         repair: Repair | None,
         worst: Decimal,
     ) -> tuple[Completion, float]:
-        """One attempt. ``worst`` is the most it can cost, charged when the client fails.
-
-        An attempt that fails in the API client may still have been answered and
-        billed (a timeout after the answer was written, an error raised by the
-        runner after the call), and the client's own retries may have sent it
-        more than once. Nothing says what it cost, so the attempt is charged its
-        worst case, which covers every send it may have made: the meter never ends
-        above a cap, and repeated failures reach it. The charge is also counted as
-        a failed call, so a report can tell it from known spending.
-        """
+        """One attempt."""
         timeout = self.config.models.request_timeout_seconds
         left = self.meter.seconds_left(episode_id)
         if left is not None:
@@ -313,7 +256,6 @@ class Gateway:
         except BaseException as exc:
             seconds = self._elapsed(started)
             if isinstance(exc, Exception) and not isinstance(exc, PmfaError):
-                # A timeout or server error from the API client ends the episode, not the run.
                 self.meter.add(
                     episode_id,
                     usage_of(
@@ -338,17 +280,13 @@ class Gateway:
         return completion, seconds
 
     def _elapsed(self, started: float) -> float:
-        """Seconds since ``started``, to the millisecond.
-
-        A cassette and the cache store a call's latency in whole milliseconds. Measuring
-        each attempt in that unit makes a replay charge exactly what the live call did.
-        """
+        """Seconds since ``started``, to the millisecond."""
         return round(max(0.0, self._timer() - started), 3)
 
     def _worst_case(
         self, output_type: type[Record], assignment: ModelAssignment, prompt: Prompt
     ) -> Decimal:
-        """The most one attempt with ``prompt`` can cost on the assigned model, over all its sends."""
+        """The most one attempt with ``prompt`` can cost on the assigned model, over all sends."""
         one_send = cost(
             assignment.model,
             input_token_bound(prompt, output_type),
@@ -384,9 +322,7 @@ class Gateway:
     def _from_cache(self, hit: CachedAnswer, episode_id: str, entry: dict[str, Any]) -> ModelResult:
         spec = TASKS[entry["task"]]
         output = spec.output_type.model_validate(hit.output)
-        # The episode is charged what the answer cost when it was made, so a rerun
-        # from the cache meets its caps at the same point; the run pays nothing new.
-        # A repaired answer took two calls when it was made: the unusable one and the retry.
+        # A repaired answer took two calls: the unusable one and the retry.
         calls = 2 if hit.repaired else 1
         self.meter.add(
             episode_id,
@@ -465,11 +401,7 @@ class Gateway:
     def _record_failed(
         self, episode_id: str, entry: dict[str, Any], before: Usage, error: ModelCallFailed
     ) -> None:
-        """Put a call the API client failed on the cassette, with what it was charged.
-
-        A replay then raises the same error at the same place and charges the same
-        usage: the attempts made, the tokens of an earlier attempt, and the seconds.
-        """
+        """Put a call the API client failed on the cassette, with what it was charged."""
         if self.recorder is None:
             return
         after = self.meter.episode(episode_id)

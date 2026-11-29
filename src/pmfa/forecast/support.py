@@ -1,19 +1,4 @@
-"""Evidence support and the beam's ordering rule.
-
-**Evidence support** is a factor in [0, 1] that says how well a scenario's own
-citations back it::
-
-    support = min(1, sum over the independent origins it cites of weight * recency / 2)
-
-with weight 2 for a primary origin and 1 otherwise, and recency
-``0.5 ** (age in days / half-life)`` for the category's half-life. One fresh
-primary origin, or two fresh independent secondary ones, give full support.
-
-**Beam order.** Scenarios are ranked by ``path mass * evidence support``. The
-order is built by repeatedly taking, among the candidates whose score is within
-``tie_band`` of the best remaining score, the one with more independent origins,
-then fresher evidence, then the higher score, then the lower node id.
-"""
+"""Evidence support and the beam's ordering rule."""
 
 from __future__ import annotations
 

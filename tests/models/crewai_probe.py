@@ -1,11 +1,4 @@
-"""Run the CrewAI runner in a fresh process and report what it sent, as JSON.
-
-Used by ``test_crewai.py`` in a subprocess, so CrewAI's global state, its files
-under ``$HOME``, and the socket guard below stay out of the pytest process.
-Every attempt to open a network connection is recorded and refused.
-
-Usage: python crewai_probe.py OUTPUT.json
-"""
+"""Run the CrewAI runner in a fresh process and report what it sent, as JSON."""
 
 from __future__ import annotations
 
@@ -19,7 +12,7 @@ ATTEMPTS: list[str] = []
 ATTEMPTS_FILE = sys.argv[1] + ".network" if len(sys.argv) > 1 else None
 
 
-@atexit.register  # registered first, so it runs last: after any exporter flushes at exit
+@atexit.register
 def _write_attempts() -> None:
     if ATTEMPTS_FILE:
         with open(ATTEMPTS_FILE, "w", encoding="utf-8") as fh:
@@ -94,7 +87,7 @@ def main(out_path: str) -> None:
     except RuntimeError as exc:
         report["error"] = {"raised": str(exc), "backend_calls": len(backend.requests)}
 
-    # Inside a running event loop (kickoff would return a coroutine there).
+    # Inside a running event loop.
     backend = FakeBackend([ok(OUTPUTS[RoleTask.MATCH])])
     runner = CrewAIRunner(backend)
 

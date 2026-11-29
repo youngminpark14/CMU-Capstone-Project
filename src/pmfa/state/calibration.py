@@ -1,7 +1,4 @@
-"""Calibration arithmetic over resolved ledger entries.
-
-Kept apart from the store so the numbers can be checked on hand-computed cases.
-"""
+"""Calibration arithmetic over resolved ledger entries."""
 
 from __future__ import annotations
 
@@ -18,12 +15,7 @@ def brier(probability: float, outcome: bool) -> float:
 def expected_calibration_error(
     pairs: Sequence[tuple[float, bool]], n_bins: int = N_BINS
 ) -> float | None:
-    """Expected calibration error over ``n_bins`` equal-width probability bins.
-
-    Each forecast falls in bin ``floor(p * n_bins)`` (1.0 goes in the top bin).
-    The error is the forecast-weighted mean, over non-empty bins, of
-    ``|mean probability - observed frequency|``. ``None`` when there are no pairs.
-    """
+    """Expected calibration error over ``n_bins`` equal-width probability bins."""
     if not pairs:
         return None
     bins: list[list[tuple[float, bool]]] = [[] for _ in range(n_bins)]

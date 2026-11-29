@@ -1,38 +1,4 @@
-"""Triggers for the live modes: what starts an episode, as ``Trigger`` records with deterministic ids.
-
-Three kinds, per the spec's episode flow (step 1):
-
-- **New document.** A document from a followed source (a primary source of an
-  enabled series) that is new since the last look. One trigger per document:
-  id from the document id, ``at`` its publish time.
-- **Price move.** On a market of a followed, open event, the YES mid moved by
-  ``config.triggers.price_move_cents`` or more within ``price_move_window_minutes``,
-  read from one-minute candles. Each move is measured from an anchor: at each
-  candle end ``t`` the mid is compared with every mid in the window before it
-  (the candles ending in ``(t - window, t)``, and the price at ``t - window``,
-  which is the last candle at or before it) that is not older than the event's
-  last price-move trigger, the anchor (each market's price at the anchor being
-  its last candle at or before it). A crossing triggers, and the event's anchor moves to
-  its time, so one step fires once even while its starting price stays inside
-  the window (or across the edge of a clock bucket), while a second step, a
-  reversal, or a sustained trend fires again each time it adds up to the
-  threshold. One trigger per event per crossing, not per market: when markets
-  of one event cross at the same candle end, the first ticker names it. Id from
-  the event and the crossing time. Moves are reported from the start of the
-  previous epoch-aligned window-length bucket, so a move in the last minutes of
-  a bucket is not lost between two passes; ``anchors`` (the last trigger per
-  event, which the live loop keeps in its cursor file) make the chain of
-  crossings the same from pass to pass.
-- **Schedule tick.** With ``config.triggers.daily_recheck_open_positions``, one
-  re-check a day of each followed event the agent holds a position in: id from
-  the event and the trading day, ``at`` the start of the trading day in
-  ``config.oversight.timezone``.
-
-Every id and every ``at`` is a function of data that does not change once
-seen (a document, closed candles and the event's last price-move trigger, a
-calendar day), so scanning twice yields the same triggers, and the controller, whose episode id is a function of the
-trigger id and ``at``, returns the stored episode instead of running it again.
-"""
+"""Triggers for the live modes: what starts an episode, with deterministic ids."""
 
 from __future__ import annotations
 
@@ -112,15 +78,7 @@ def _move_at(
     window: timedelta,
     anchor: datetime | None = None,
 ) -> Decimal:
-    """The largest distance from the mid at ``points[i]`` to a mid in the window before it.
-
-    The window is the points ending in ``(t - window, t)`` plus the price at
-    ``t - window`` (the last point at or before it). With an ``anchor``, a move is
-    measured from the prices seen since the last trigger: the points after it plus
-    the market's price at the anchor, which is its last point at or before it (a
-    thin market often has no priced candle at the anchor itself). Nothing older
-    counts, and a point at or before the anchor does not move.
-    """
+    """The largest distance from the mid at ``points[i]`` to a mid in the window before it."""
     t, mid = points[i]
     move = Decimal(0)
     if anchor is not None and t <= anchor:
@@ -128,9 +86,9 @@ def _move_at(
     for at, earlier in reversed(points[:i]):
         move = max(move, abs(mid - earlier))
         if at <= t - window:
-            break  # the price at the window's start: nothing older counts
+            break
         if anchor is not None and at <= anchor:
-            break  # the price at the anchor: nothing older counts
+            break
     return move
 
 
@@ -145,15 +103,7 @@ def price_moves(
     threshold: Decimal,
     anchor: datetime | None = None,
 ) -> list[PriceMove]:
-    """Every crossing of ``threshold`` among one event's markets, oldest first.
-
-    ``candles`` maps each market of the event to its one-minute candles. At each
-    candle end, in time order, a market whose mid differs by ``threshold`` or
-    more from a mid in its window (see ``_move_at``) not older than ``anchor``
-    crosses; the crossing moves ``anchor`` to that time, for every market of the
-    event. Markets crossing at the same time give one crossing, named by the
-    first ticker. ``anchor`` starts at the event's last trigger, if known.
-    """
+    """Every crossing of ``threshold`` among one event's markets, oldest first."""
     series = {ticker: _priced(c) for ticker, c in sorted(candles.items())}
     index = {ticker: {at: i for i, (at, _) in enumerate(pts)} for ticker, pts in series.items()}
     times = sorted({at for pts in series.values() for at, _ in pts})
@@ -174,12 +124,7 @@ def price_moves(
 def first_crossing(
     candles: Sequence[Candle], *, start: datetime, window: timedelta, threshold: Decimal
 ) -> tuple[datetime, Decimal] | None:
-    """The first crossing of one market in ``(start, start + window]``, and its size.
-
-    The chain of crossings (``price_moves``) is run over all of ``candles``,
-    which must reach back far enough to price the window before the first
-    candle of interest.
-    """
+    """The first crossing of one market in ``(start, start + window]``, and its size."""
     for at, _, move in price_moves({"": candles}, window=window, threshold=threshold):
         if start < at <= start + window:
             return at, move
@@ -210,14 +155,7 @@ def price_move_triggers(
     notes: list[str] | None = None,
     anchors: Mapping[str, datetime] | None = None,
 ) -> list[Trigger]:
-    """Price-move triggers for the followed, open ``events``, one per event per crossing.
-
-    Reads one-minute candles for each open market from two windows before the
-    previous bucket up to ``now``, and reports the crossings from the start of
-    the previous bucket. ``anchors`` maps an event to the time of its last
-    price-move trigger (see the module docstring). A market whose candles
-    cannot be read is skipped and noted.
-    """
+    """Price-move triggers for the followed, open ``events``, one per event per crossing."""
     window = timedelta(minutes=config.triggers.price_move_window_minutes)
     threshold = Decimal(config.triggers.price_move_cents) / 100
     report_from = bucket_start(now, window) - window
@@ -276,11 +214,7 @@ def schedule_triggers(
     *,
     open_events: Iterable[str] | None = None,
 ) -> list[Trigger]:
-    """The daily re-check of each event with an open position, when the configuration asks for it.
-
-    ``open_events``, when given, limits the re-checks to those events (the
-    followed events that are still open).
-    """
+    """Daily re-check triggers for each event with an open position, when configured."""
     if not config.triggers.daily_recheck_open_positions:
         return []
     allowed = set(open_events) if open_events is not None else None

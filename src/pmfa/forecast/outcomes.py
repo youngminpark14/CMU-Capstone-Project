@@ -1,33 +1,4 @@
-"""Outcome spaces: the mutually exclusive outcomes of an event, built from its markets.
-
-A small per-series registry decides how an event's markets become outcomes:
-
-- **Categorical** (``KXFEDDECISION``). Five markets, one option each. Options are
-  read from ``custom_strike`` (``{"Hike": "0"}``), then the ticker suffix
-  (``-H0``, ``-H25``, ``-H26``, ``-C25``, ``-C26``), then the subtitle
-  ("Hike 0bps", "Fed maintains rate", "Cut >25bps"). The exchange spells hold as
-  a zero hike, and "more than 25" as a suffix of 26.
-- **Ladder** (``KXCPIYOY``, ``KXFED``, ``KXPAYROLLS``). Markets are thresholds on
-  one number. Every market's YES condition is turned into a half-open interval
-  ``(a, b]`` of the *reported* number (a multiple of the series increment ``d``),
-  following the rules text:
-
-  ==================  =====================  =========================
-  ``strike_type``     rules text             YES interval
-  ==================  =====================  =========================
-  ``greater``         "more than" / "above"  ``(floor, +inf)``  (strict)
-  ``greater_or_equal`` "at least"            ``(floor - d, +inf)``
-  ``less``            "below"                ``(-inf, cap - d]``  (strict)
-  ``less_or_equal``   "or below"             ``(-inf, cap]``
-  ``between``         "between f-c"          ``(floor - d, cap]`` (inclusive)
-  ==================  =====================  =========================
-
-  The followed series all use ``greater`` with strict rules ("increases by more
-  than 3.0% ... as represented by the one-decimal place value", "greater than
-  2.75%", "above -100000"). The interval ends are the cut points; outcomes are the
-  bins between consecutive cut points plus the two open-ended ones, and each
-  market maps to the bins inside its interval.
-"""
+"""Outcome spaces: the mutually exclusive outcomes of an event, built from its markets."""
 
 from __future__ import annotations
 
@@ -235,7 +206,7 @@ REGISTRY: dict[str, SpaceBuilder] = {
     "KXFED": _ladder_space,
     "KXPAYROLLS": _ladder_space,
 }
-"""Series ticker to outcome-space builder. Unlisted series fall back on ``outcome_kind``."""
+"""Series ticker to outcome-space builder."""
 
 
 def build_outcome_space(event: Event, series_config: SeriesConfig) -> OutcomeSpace:
@@ -258,12 +229,7 @@ def build_outcome_space(event: Event, series_config: SeriesConfig) -> OutcomeSpa
 
 
 def shared_rules(event: Event, placeholder: str) -> str:
-    """The rules text the event's markets share.
-
-    Markets of one event differ only in their option or strike. The primary rules
-    are reduced to their common leading and trailing words around ``placeholder``;
-    the secondary rules are listed once each.
-    """
+    """The rules text the event's markets share."""
     markets = sorted(event.markets, key=lambda m: m.ticker)
     primaries = [m.rules_primary.split() for m in markets if m.rules_primary.strip()]
     parts: list[str] = []
@@ -329,11 +295,7 @@ def event_brief(event: Event, space: OutcomeSpace, series_config: SeriesConfig) 
 
 
 def outcome_from_results(space: OutcomeSpace, results: dict[str, Side]) -> str | None:
-    """The realized outcome id implied by settled market results, or ``None`` if ambiguous.
-
-    An outcome is consistent with the results when it lies in every YES market's
-    outcomes and in none of the NO markets' outcomes.
-    """
+    """The realized outcome id implied by settled market results, or ``None`` if ambiguous."""
     candidates = set(space.outcome_ids())
     for ticker, result in results.items():
         mapped = set(space.market_outcomes.get(ticker, []))
