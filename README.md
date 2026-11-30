@@ -67,7 +67,7 @@ the hour. A key that is not scoped to one workspace also needs `ANTHROPIC_WORKSP
 
 | Command | What it does |
 | --- | --- |
-| 'uv run pmfa predict 'TICKER' | Runs a prediction on a new market
+| `uv run pmfa predict 'TICKER'` | Runs a prediction on a new market
 | `uv run pytest` | Runs the tests: offline, no keys. |
 | `uv run pmfa data build` | Rebuilds the frozen data a backtest reads; no key. |
 | `uv run pmfa backtest --dry-run` | Prints a backtest's plan and estimated cost; calls no model. |
