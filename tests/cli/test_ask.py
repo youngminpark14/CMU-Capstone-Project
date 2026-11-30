@@ -127,3 +127,15 @@ def test_no_event_in_the_window_exits_1_and_says_why(built):
     assert result.exit_code == 1
     assert "closes at 06:00 UTC" in result.output and "--market" in result.output
     assert built.models[0].calls == []
+
+
+def test_predict_prints_only_the_question_and_the_answer_and_places_no_order(built, tmp_path):
+    result = runner.invoke(app, ["predict", "KXBTCD"])
+    assert result.exit_code == 0, result.output
+    lines = result.output.strip().splitlines()
+    assert [line.split(":")[0] for line in lines[:3]] == ["Event", "Market", "Closes"]
+    assert lines[3].startswith("The agent's answer: ") and "%" in lines[3]
+    assert lines[4].startswith("Sources and reasoning: ") and len(lines) == 5
+    with SqliteStore(tmp_path / "data" / "state.sqlite") as store:
+        assert store.list_orders() == []
+        assert store.list_proposals(ProposalStatus.PENDING) == []

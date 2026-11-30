@@ -1,7 +1,8 @@
-"""``pmfa ask SERIES``: one shadow episode now, on one market, and your decision on its proposal."""
+"""``pmfa ask`` and ``pmfa predict``: one shadow episode now on one market, decided or answered."""
 
 from __future__ import annotations
 
+import logging
 import sys
 from enum import StrEnum
 from typing import TYPE_CHECKING
@@ -134,8 +135,51 @@ def ask(
     raise typer.Exit(result.exit_code)
 
 
+PREDICT_LINES = ("Event:", "Market:", "Closes:", "The agent's answer", "The agent has no answer")
+"""The lines of an asked run that ``pmfa predict`` prints."""
+
+
+def predict(
+    ticker: str = typer.Argument(
+        ...,
+        help="A Kalshi series, event or market ticker, such as KXHIGHLAX or KXAAAGASD.",
+    ),
+) -> None:
+    """Forecast one Kalshi market now and print only the agent's answer: no questions, no trade."""
+    from pmfa.config import load_config
+    from pmfa.errors import ConfigError
+    from pmfa.live.ask import run_ask
+    from pmfa.records.decision import ReviewDecision
+
+    try:
+        config = load_config()
+    except ConfigError as exc:
+        typer.echo(f"configuration error: {exc}", err=True)
+        raise typer.Exit(2) from None
+    logging.getLogger("crewai.flow").setLevel(logging.CRITICAL)
+    said: list[str] = []
+    try:
+        result = run_ask(
+            config,
+            ticker.upper(),
+            decide=lambda card: (ReviewDecision.REJECT, None),
+            say=said.append,
+        )
+    except ConfigError as exc:
+        typer.echo(f"cannot start: {exc}", err=True)
+        raise typer.Exit(2) from None
+    shown = [line for line in said if line.startswith(PREDICT_LINES)]
+    stopped = [line.removeprefix("not run: ") for line in said if line.startswith("not run: ")]
+    for line in shown or [f"No forecast: {why}" for why in stopped]:
+        typer.echo(line)
+    if result.folder is not None:
+        typer.echo(f"Sources and reasoning: {result.folder}/answer.md")
+    raise typer.Exit(result.exit_code)
+
+
 def register(app: typer.Typer) -> None:
     app.command("ask")(ask)
+    app.command("predict")(predict)
 
 
-__all__ = ["ask", "register"]
+__all__ = ["ask", "predict", "register"]

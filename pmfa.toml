@@ -19,6 +19,7 @@ shrinkage = 0.5
 spot_product = ""
 forecast_point = ""
 observation_station = ""
+pages = []
 feeds = []
 
 [[follow.series]]
@@ -35,6 +36,7 @@ shrinkage = 0.5
 spot_product = ""
 forecast_point = ""
 observation_station = ""
+pages = []
 feeds = []
 
 [[follow.series]]
@@ -51,6 +53,7 @@ shrinkage = 0.5
 spot_product = ""
 forecast_point = ""
 observation_station = ""
+pages = []
 feeds = []
 
 [[follow.series]]
@@ -67,6 +70,7 @@ shrinkage = 0.5
 spot_product = ""
 forecast_point = ""
 observation_station = ""
+pages = []
 feeds = []
 
 [[follow.series]]
@@ -83,6 +87,7 @@ shrinkage = 0.5
 spot_product = "BTC-USD"
 forecast_point = ""
 observation_station = ""
+pages = []
 feeds = ["https://cointelegraph.com/rss", "https://decrypt.co/feed", "https://bitcoinmagazine.com/feed"]
 
 [[follow.series]]
@@ -99,6 +104,7 @@ shrinkage = 0.5
 spot_product = ""
 forecast_point = "40.7789,-73.9692"
 observation_station = "KNYC"
+pages = []
 feeds = []
 
 # The official evidence sources and how politely they are fetched.

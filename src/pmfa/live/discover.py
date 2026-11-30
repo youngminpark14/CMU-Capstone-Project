@@ -143,6 +143,7 @@ def discovered_series(series: Series, event: Event, *, news_template: str = "") 
         primary_sources=sources or [FALLBACK_SOURCE],
         recency_half_life_days=HALF_LIFE_DAYS.get(series.frequency, 30.0),
         observation_station=station,
+        pages=list(dict.fromkeys(s.url for s in series.settlement_sources if _host(s.url))),
         feeds=news_feeds(news_template, series, event),
     )
     try:

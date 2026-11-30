@@ -43,6 +43,8 @@ class SeriesConfig(Section):
     """A National Weather Service forecast point as ``latitude,longitude``."""
     observation_station: str = ""
     """A National Weather Service observation station id such as ``KNYC``."""
+    pages: list[str] = []
+    """Pages read whole at each asked run, such as the exchange's settlement source."""
     feeds: list[str] = []
     """RSS or Atom feeds read as secondary evidence while the series is followed."""
 

@@ -148,7 +148,7 @@ def _host(url: str) -> str:
 
 def _own_sources(series: SeriesConfig) -> set[str]:
     """The sources a series brings for itself: its feeds' hosts, and its snapshots' publishers."""
-    own = {_host(url) for url in series.feeds}
+    own = {_host(url) for url in [*series.feeds, *series.pages]}
     if series.spot_product or series.forecast_point or series.observation_station:
         own |= set(series.primary_sources)
     return own

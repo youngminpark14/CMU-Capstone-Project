@@ -166,6 +166,7 @@ def test_a_temperature_series_becomes_a_whole_degree_ladder_with_its_station() -
     assert found.category == "weather" and found.observation_station == "KLAX"
     assert found.primary_sources == ["weather.com", "weather.gov"]
     assert found.unit == "degrees Fahrenheit" and found.recency_half_life_days == 0.5
+    assert found.pages == ["https://weather.com/kalshi"]
     assert found.feeds == [
         "https://news.example/rss?q=Highest+temperature+in+Los+Angeles",
     ]

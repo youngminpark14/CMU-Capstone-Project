@@ -31,7 +31,11 @@ ASKED = "asked by the operator"
 ASK_DIR = "ask"
 """The folder under ``paths.runs_dir`` that holds one folder per asked run."""
 REJECT_NOTE = "rejected in pmfa ask"
-SNAPSHOT_NAMES = {"spot_price": "price snapshot", "weather_forecast": "weather forecast"}
+SNAPSHOT_NAMES = {
+    "spot_price": "price snapshot",
+    "weather_forecast": "weather forecast",
+    "settlement_page": "settlement page",
+}
 """How the run report names each kind of snapshot document."""
 MOVED = (Exit.STALE_PRICE, Exit.EXPIRED, Exit.GATE_REJECTED)
 """Exits of an approved proposal whose order was not placed because the market had moved on."""
@@ -115,7 +119,8 @@ def prepare_asked(config: Config, ticker: str, say: Say) -> tuple[Config, Asked]
                     if found.observation_station
                     else ""
                 )
-                + f"{len(found.feeds)} news search feed(s)."
+                + f"{len(found.pages)} settlement page(s) and {len(found.feeds)} news search "
+                "feed(s)."
             )
             asked = Asked(asked.series, asked.event, asked.market, series.frequency)
     finally:
@@ -193,6 +198,8 @@ def choose_event(
     """
     low, high = timedelta(minutes=min_minutes), timedelta(minutes=window_minutes)
     fits = [e for e in events if e.markets and low <= e.close_time - now <= high]
+    if later_ok:
+        fits = [e for e in fits if any(map(quoted_mid, e.markets))]
     if fits:
         return min(fits, key=lambda e: (e.close_time, e.event_ticker))
     later = sorted((e for e in events if e.markets and e.close_time > now), key=_closing)
@@ -208,6 +215,13 @@ def choose_event(
         raise AskError("the series has no open event right now." + unlisted + hint)
     first = later[0]
     left = minutes_until(first.close_time, now)
+    if later_ok:
+        raise AskError(
+            f"no open event has a market quoted on both sides right now: the soonest, "
+            f"{first.event_ticker}, closes at {first.close_time:%Y-%m-%d %H:%M} UTC, in {left} "
+            "minute(s), and its prices are already settled in all but name. Kalshi lists the "
+            "next event later; try again once it does, or pass another series or event."
+        )
     if first.close_time - now < low:
         after = next((e for e in later if e.close_time - now > high), None)
         raise AskError(
@@ -301,6 +315,7 @@ def gather_sources(world: World, series: SeriesConfig, fetcher: Fetcher) -> Gath
     """Poll and index the live evidence, then read and index the series' snapshots."""
     from pmfa.live.loop import _index, _new_documents
     from pmfa.world.evidence.nws import FORECAST_PREFIX, forecast_document
+    from pmfa.world.evidence.settlement import page_document, page_prefix
     from pmfa.world.evidence.spot import snapshot_document
 
     out = Gathered()
@@ -337,6 +352,14 @@ def gather_sources(world: World, series: SeriesConfig, fetcher: Fetcher) -> Gath
                     base_url=world.config.sources.nws_url,
                     clock=world.clock,
                 ),
+            )
+        )
+    for url in series.pages:
+        snapshots.append(
+            (
+                page_prefix(url),
+                f"settlement page {url}",
+                lambda url=url: page_document(fetcher, url, clock=world.clock),
             )
         )
     for prefix, label, read in snapshots:
@@ -719,7 +742,10 @@ def run_ask(
                 f"Sources gathered as of {world.clock.now():%H:%M:%S} UTC: {gathered.documents} "
                 f"document(s) visible, {gathered.passages} passage(s) indexed"
                 + "".join(
-                    f", {SNAPSHOT_NAMES.get(d.kind, d.kind)} read" for d in gathered.snapshots
+                    f", {name} read"
+                    for name in dict.fromkeys(
+                        SNAPSHOT_NAMES.get(d.kind, d.kind) for d in gathered.snapshots
+                    )
                 )
                 + "."
             )
