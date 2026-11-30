@@ -28,7 +28,20 @@ the live price of the market it forecasts. Code does every retrieval, check and 
 
 ## Setup
 
-Python 3.12 and [uv](https://docs.astral.sh/uv/).
+The project runs with [uv](https://docs.astral.sh/uv/), which also installs Python 3.12 for you.
+Install uv once. On macOS or Linux:
+
+```bash
+curl -LsSf https://astral.sh/uv/install.sh | sh
+```
+
+On Windows, in PowerShell:
+
+```powershell
+powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"
+```
+
+Open a new terminal so that `uv` is found, then get the code and install it:
 
 ```bash
 git clone https://github.com/youngminpark14/CMU-Capstone-Project.git
@@ -50,10 +63,21 @@ simulated order and how the episode ended. `uv run pmfa replay --list` names the
 all five the model answers were written by hand in advance, so they show how the pipeline works,
 not how well it forecasts.
 
-**Live, with a Claude API key.** Run one episode on Kalshi's hourly Bitcoin market:
+**Live, with a Claude API key.** Set the key in the terminal you will use. On macOS or Linux:
 
 ```bash
 export ANTHROPIC_API_KEY="your-key"
+```
+
+On Windows, in PowerShell:
+
+```powershell
+$env:ANTHROPIC_API_KEY = "your-key"
+```
+
+Then run one episode on Kalshi's hourly Bitcoin market:
+
+```bash
 uv run pmfa ask KXBTCD
 ```
 
