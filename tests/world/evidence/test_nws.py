@@ -78,3 +78,15 @@ def test_a_forecast_that_cannot_be_read_raises_a_project_error() -> None:
     pages[f"{NWS}/points/{POINT}"] = "not json"
     with pytest.raises(ForecastError, match="did not answer with JSON"):
         _document(pages)
+
+
+def test_with_only_a_station_the_forecast_point_is_the_stations_location() -> None:
+    pages = nws_pages()
+    pages[f"{NWS}/stations/KNYC"] = '{"geometry": {"coordinates": [-73.9692, 40.7789]}}'
+    doc = forecast_document(
+        FakeFetcher(pages), "", station="KNYC", base_url=NWS, clock=Clock(AS_OF)
+    )
+    assert doc.doc_id == "forecast:KNYC:20261128T052200Z"
+    assert f"(point {POINT})" in doc.text and "highest 61°F at 1 PM" in doc.text
+    with pytest.raises(ForecastError, match="no forecast point and no station"):
+        forecast_document(FakeFetcher(pages), "", base_url=NWS, clock=Clock(AS_OF))

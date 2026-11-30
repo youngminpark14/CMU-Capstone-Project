@@ -15,6 +15,7 @@ from pmfa.records.decision import ProposalStatus
 from pmfa.records.episode import Exit
 from pmfa.state.store import SqliteStore
 from tests.live.ask_support import ATM, Built, FakeFetcher, ask_world, coinbase_pages, config_toml
+from tests.live.test_discover import FakeExchange
 
 runner = CliRunner()
 
@@ -45,11 +46,11 @@ def test_with_no_terminal_and_no_decide_it_exits_2_before_any_fetch_or_model_cal
     assert built.worlds == [] and built.models == [] and built.snapshots == []
 
 
-def test_an_unknown_series_exits_2_naming_the_configured_ones(built):
+def test_a_ticker_kalshi_does_not_list_exits_2_before_any_world_is_built(built, monkeypatch):
+    monkeypatch.setattr(ask_module, "discovery_exchange", lambda config: FakeExchange([]))
     result = runner.invoke(app, ["ask", "KXNOPE", "--decide", "reject"])
     assert result.exit_code == 2
-    assert "KXNOPE" in result.output and "KXBTCD" in result.output
-    assert "KXFEDDECISION" in result.output and built.worlds == []
+    assert "Kalshi lists no series 'KXNOPE'" in result.output and built.worlds == []
 
 
 def test_decide_approve_prints_each_step_and_ends_executed(built, tmp_path: Path):

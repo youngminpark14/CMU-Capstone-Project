@@ -147,6 +147,8 @@ class SourcesConfig(Section):
     coinbase_url: str = "https://api.exchange.coinbase.com"
     """Coinbase's public market-data API, read for a series' ``spot_product`` (no key)."""
     nws_url: str = "https://api.weather.gov"
+    news_search_url: str = "https://www.bing.com/news/search?q={query}&format=rss"
+    """An RSS news search, ``{query}`` replaced by the words searched: a discovered series' feed."""
     """The National Weather Service's public API, read for a series' ``forecast_point`` (no key)."""
 
 

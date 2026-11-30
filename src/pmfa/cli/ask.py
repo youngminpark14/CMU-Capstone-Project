@@ -72,7 +72,13 @@ def _prompt(card: ReviewCard) -> Choice:
 
 
 def ask(
-    series: str = typer.Argument(..., help="A configured series ticker, such as KXBTCD."),
+    series: str = typer.Argument(
+        ...,
+        help=(
+            "A Kalshi series, event or market ticker, such as KXBTCD, KXHIGHLAX-26DEC01 or "
+            "KXHIGHNY-26NOV30-B59.5. A series not in the configuration is set up from Kalshi."
+        ),
+    ),
     market: str | None = typer.Option(
         None, "--market", help="Ask about this market (it must be open), not the chosen one."
     ),
@@ -92,14 +98,13 @@ def ask(
 
     from pmfa.config import load_config
     from pmfa.errors import ConfigError
-    from pmfa.live.ask import asked_config, run_ask
+    from pmfa.live.ask import run_ask
     from pmfa.records.decision import ReviewDecision
 
     series = series.upper()
     market = market.upper() if market else None
     try:
         config = load_config()
-        asked_config(config, series)
     except ConfigError as exc:
         typer.echo(f"configuration error: {exc}", err=True)
         raise typer.Exit(2) from None

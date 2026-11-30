@@ -111,6 +111,7 @@ manual_dir = "data/manual"
 feeds = []
 coinbase_url = "https://api.exchange.coinbase.com"
 nws_url = "https://api.weather.gov"
+news_search_url = "https://www.bing.com/news/search?q={query}&format=rss"
 
 # Trigger settings: what counts as a price move; the daily re-check of holdings.
 [triggers]

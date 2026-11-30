@@ -204,12 +204,28 @@ def _observation_lines(station: str, readings: list[Reading], today: date) -> li
     return lines
 
 
+def station_point(fetcher: Fetcher, station: str, *, base_url: str) -> str:
+    """The ``latitude,longitude`` of a Weather Service observation station."""
+    if not station:
+        raise ForecastError("no forecast point and no station to find one from")
+    url = f"{base_url.rstrip('/')}/stations/{station}"
+    raw = _json(fetcher, url)
+    try:
+        lon, lat = (float(c) for c in raw["geometry"]["coordinates"][:2])
+    except (KeyError, TypeError, ValueError):
+        raise ForecastError(f"{url} gave no coordinates") from None
+    return f"{lat:.4f},{lon:.4f}"
+
+
 def forecast_document(
     fetcher: Fetcher, point: str, *, station: str = "", base_url: str, clock: Clock
 ) -> Document:
-    """The live NWS forecast for ``point`` (``latitude,longitude``) as a Document."""
+    """The live NWS forecast for ``point`` (``latitude,longitude``, else the station's) as a Document."""
     base = base_url.rstrip("/")
     now = clock.now().astimezone(UTC)
+    key = point or station
+    if not point:
+        point = station_point(fetcher, station, base_url=base)
     points_url = f"{base}/points/{point.replace(' ', '')}"
     where = _properties(_json(fetcher, points_url), points_url)
     try:
@@ -247,7 +263,7 @@ def forecast_document(
         "standard time, so during daylight saving time the day runs from 1 AM to 1 AM."
     )
     return make_document(
-        doc_id=f"{FORECAST_PREFIX}{point}:{now:%Y%m%dT%H%M%SZ}",
+        doc_id=f"{FORECAST_PREFIX}{key}:{now:%Y%m%dT%H%M%SZ}",
         source=NWS_SOURCE,
         kind=FORECAST_KIND,
         url=forecast_url,
@@ -257,4 +273,11 @@ def forecast_document(
     )
 
 
-__all__ = ["FORECAST_KIND", "FORECAST_PREFIX", "NWS_SOURCE", "ForecastError", "forecast_document"]
+__all__ = [
+    "FORECAST_KIND",
+    "FORECAST_PREFIX",
+    "NWS_SOURCE",
+    "ForecastError",
+    "forecast_document",
+    "station_point",
+]
