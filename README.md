@@ -36,40 +36,19 @@ cd CMU-Capstone-Project
 uv sync
 ```
 
-## Run the demo
-
-**Offline, with no key.** Replay a sample episode:
-
-```bash
-uv run pmfa replay fed-minutes-hawkish
-```
-
-It prints the trace, the forecast, the proposal, every gate check, the reviewer's decision, the
-simulated order and how the episode ended. `uv run pmfa replay --list` names the five samples in
-`examples/episodes/`. Four use real documents and real quotes and one uses an invented story; in
-all five the model answers were written by hand in advance, so they show how the pipeline works,
-not how well it forecasts.
-
-**Live, with a Claude API key.** Run one episode on Kalshi's hourly Bitcoin market:
+**Live, with a Claude API key.**
 
 ```bash
 export ANTHROPIC_API_KEY="your-key"
-uv run pmfa ask KXBTCD
 ```
-
-It reads live prices and sources, answers YES or NO with a probability, and asks you to approve,
-reject or resize its proposal. Any fill is simulated on paper; nothing is sent to an exchange. A
-run takes under a minute and costs about three cents. What it read and what it answered are
-saved under `runs/ask/`. Run it between :02 and :50 past the hour, because each market closes on
-the hour. A key that is not scoped to one workspace also needs `ANTHROPIC_WORKSPACE_ID`.
 
 **Any Kalshi market, one command.** Give `pmfa predict` a series, event or market ticker from
 Kalshi and it prints the agent's forecast and nothing else: no questions, no trade.
 
 ```bash
-uv run pmfa predict KXAAAGASD            # US gas price tomorrow
-uv run pmfa predict KXHIGHLAX-26DEC01    # Los Angeles high on December 1
-uv run pmfa predict KXNEXTNATOSECGEN     # any other topic
+uv run pmfa predict KXAAAGASD               # US gas price tomorrow
+uv run pmfa predict KXHIGHNY-26NOV30-T57    # NYC high temp next day
+uv run pmfa predict KXBTC15M                # BTC value in 15 minutes
 ```
 
 A series ticker takes its next event that is still trading; an event ticker, its market nearest
