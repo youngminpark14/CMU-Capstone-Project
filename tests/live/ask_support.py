@@ -143,6 +143,83 @@ def coinbase_pages(at: datetime = AS_OF) -> dict[str, str]:
     }
 
 
+NWS = "https://api.weather.gov"
+POINT = "40.7789,-73.9692"
+GRID = f"{NWS}/gridpoints/OKX/34,45"
+
+
+def nws_pages(
+    at: datetime = AS_OF, *, issued: datetime | None = None, high: int = 61
+) -> dict[str, str]:
+    """The Weather Service answers as of ``at``: a forecast, hourly temperatures, observations."""
+    eastern = timedelta(hours=-5)
+    issued_at = (issued or at - timedelta(hours=9)).isoformat()
+    midnight = datetime(at.year, at.month, at.day, 5, tzinfo=UTC)
+    hours = [midnight + timedelta(hours=h) for h in range(-1, 48)]
+
+    def temp(moment: datetime) -> int:
+        if moment < midnight:
+            return 99
+        local = (moment + eastern).hour
+        return high - abs(13 - local) if moment < midnight + timedelta(days=1) else 45
+
+    def local(moment: datetime) -> str:
+        return (moment + eastern).replace(tzinfo=None).isoformat() + "-05:00"
+
+    def obs(moment: datetime, celsius: float | None) -> dict[str, Any]:
+        value = {"unitCode": "wmoUnit:degC", "value": celsius}
+        return {"properties": {"timestamp": moment.isoformat(), "temperature": value}}
+
+    return {
+        f"{NWS}/points/{POINT}": json.dumps(
+            {
+                "properties": {
+                    "forecast": f"{GRID}/forecast",
+                    "forecastHourly": f"{GRID}/forecast/hourly",
+                    "timeZone": "America/New_York",
+                    "relativeLocation": {"properties": {"city": "New York", "state": "NY"}},
+                }
+            }
+        ),
+        f"{GRID}/forecast": json.dumps(
+            {
+                "properties": {
+                    "updateTime": issued_at,
+                    "periods": [
+                        {
+                            "name": "Saturday",
+                            "startTime": local(midnight + timedelta(hours=6)),
+                            "endTime": local(midnight + timedelta(hours=18)),
+                            "detailedForecast": f"Rain before 10am. High near {high}.",
+                        }
+                    ],
+                }
+            }
+        ),
+        f"{GRID}/forecast/hourly": json.dumps(
+            {
+                "properties": {
+                    "updateTime": issued_at,
+                    "periods": [
+                        {"startTime": local(h), "temperature": temp(h), "temperatureUnit": "F"}
+                        for h in hours
+                    ],
+                }
+            }
+        ),
+        f"{NWS}/stations/KNYC/observations?limit=48": json.dumps(
+            {
+                "features": [
+                    obs(at + timedelta(hours=1), 30.0),
+                    obs(midnight, 12.0),
+                    obs(midnight - timedelta(minutes=9), 15.0),
+                    obs(midnight - timedelta(hours=1), None),
+                ]
+            }
+        ),
+    }
+
+
 # --------------------------------------------------------------------------- scripted roles
 
 ABOVE = "BTC stays above $59,800 into the close"

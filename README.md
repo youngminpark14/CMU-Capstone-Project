@@ -63,6 +63,17 @@ run takes under a minute and costs about three cents. What it read and what it a
 saved under `runs/ask/`. Run it between :02 and :50 past the hour, because each market closes on
 the hour. A key that is not scoped to one workspace also needs `ANTHROPIC_WORKSPACE_ID`.
 
+The same command works on Kalshi's daily New York City high-temperature market, reading the
+National Weather Service forecast and observations for Central Park:
+
+```bash
+uv run pmfa ask KXHIGHNY --market KXHIGHNY-26NOV30-B59.5
+```
+
+Use a market that is open today: the tickers are on the event's Kalshi page. Its event closes more
+than an hour away, so the full scenario tree runs. `pmfa ask` takes the series configured in
+`pmfa.toml`; another series needs its own `[[follow.series]]` entry there or in `$PMFA_CONFIG`.
+
 ## Other commands
 
 | Command | What it does |

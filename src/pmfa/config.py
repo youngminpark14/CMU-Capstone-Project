@@ -39,6 +39,10 @@ class SeriesConfig(Section):
     """How far the forecast is pulled toward the market price: 0 keeps it, 1 replaces it."""
     spot_product: str = ""
     """A Coinbase product id such as ``BTC-USD``."""
+    forecast_point: str = ""
+    """A National Weather Service forecast point as ``latitude,longitude``."""
+    observation_station: str = ""
+    """A National Weather Service observation station id such as ``KNYC``."""
     feeds: list[str] = []
     """RSS or Atom feeds read as secondary evidence while the series is followed."""
 
@@ -100,6 +104,22 @@ class FollowConfig(Section):
                 "https://bitcoinmagazine.com/feed",
             ],
         ),
+        SeriesConfig(
+            ticker="KXHIGHNY",
+            category="weather",
+            enabled=False,
+            outcome_kind="ladder",
+            variable=(
+                "maximum temperature recorded at New York City (Central Park, CLINYC) for the "
+                "day, in degrees Fahrenheit"
+            ),
+            unit="degrees Fahrenheit",
+            increment=1.0,
+            primary_sources=["weather.gov"],
+            recency_half_life_days=0.25,
+            forecast_point="40.7789,-73.9692",
+            observation_station="KNYC",
+        ),
     ]
     blocklist: list[str] = []
     """Series or market tickers the agent must never trade."""
@@ -126,6 +146,8 @@ class SourcesConfig(Section):
     """RSS or Atom feed URLs the live modes poll as secondary evidence."""
     coinbase_url: str = "https://api.exchange.coinbase.com"
     """Coinbase's public market-data API, read for a series' ``spot_product`` (no key)."""
+    nws_url: str = "https://api.weather.gov"
+    """The National Weather Service's public API, read for a series' ``forecast_point`` (no key)."""
 
 
 class TriggerConfig(Section):

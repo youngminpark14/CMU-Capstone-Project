@@ -38,6 +38,7 @@ from pmfa.world.evidence.common import content_hash
 from pmfa.world.evidence.corpus import CorpusStore
 from pmfa.world.evidence.http import FetchError
 from pmfa.world.evidence.live import LiveEvidence
+from pmfa.world.evidence.nws import NWS_SOURCE
 from pmfa.world.evidence.spot import COINBASE_SOURCE, SpotError, snapshot_document
 from pmfa.world.focus import FocusedExchange, focus_world
 from pmfa.world.live import live_corpus_dir, live_paths
@@ -48,6 +49,7 @@ from .ask_support import (
     COINBASE,
     EVENING,
     HOUR,
+    POINT,
     Built,
     FakeFetcher,
     ask_config,
@@ -55,6 +57,7 @@ from .ask_support import (
     coinbase_pages,
     events,
     market,
+    nws_pages,
     world_file,
 )
 
@@ -713,3 +716,32 @@ def test_a_new_snapshot_replaces_the_earlier_ones_in_retrieval(
     # The store still holds both snapshots: nothing is rewritten.
     corpus = CorpusStore(live_corpus_dir(config))
     assert len([d for d in corpus.documents() if d.doc_id.startswith("spot:BTC-USD:")]) == 2
+
+
+# --------------------------------------------------------------------------- the weather forecast
+
+
+def test_a_weather_series_reads_the_forecast_and_retrieval_finds_it(config: Config) -> None:
+    asked = asked_config(config, "KXHIGHNY")
+    series = asked.follow.for_ticker("KXHIGHNY")
+    assert series is not None and series.forecast_point == POINT
+    world = ask_world(asked)
+    gathered = ask_module.gather_sources(world, series, FakeFetcher(nws_pages()))
+    assert [d.doc_id for d in gathered.snapshots] == [f"forecast:{POINT}:20261128T052200Z"]
+    assert gathered.notes == []
+    hits = world.knowledge.search_evidence(
+        ["New York City high temperature forecast"], as_of=AS_OF, category="weather", k=3
+    )
+    assert hits and all(h.passage.source == NWS_SOURCE for h in hits)
+    session_module.close_world(world)
+
+
+def test_a_forecast_that_cannot_be_read_is_a_note(config: Config) -> None:
+    asked = asked_config(config, "KXHIGHNY")
+    series = asked.follow.for_ticker("KXHIGHNY")
+    assert series is not None
+    world = ask_world(asked)
+    gathered = ask_module.gather_sources(world, series, FakeFetcher({}))
+    assert gathered.snapshots == [] and gathered.snapshot is None
+    assert [n.split(":")[0] for n in gathered.notes] == [f"weather forecast for {POINT} not read"]
+    session_module.close_world(world)

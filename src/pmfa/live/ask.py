@@ -30,6 +30,8 @@ ASKED = "asked by the operator"
 ASK_DIR = "ask"
 """The folder under ``paths.runs_dir`` that holds one folder per asked run."""
 REJECT_NOTE = "rejected in pmfa ask"
+SNAPSHOT_NAMES = {"spot_price": "price snapshot", "weather_forecast": "weather forecast"}
+"""How the run report names each kind of snapshot document."""
 MOVED = (Exit.STALE_PRICE, Exit.EXPIRED, Exit.GATE_REJECTED)
 """Exits of an approved proposal whose order was not placed because the market had moved on."""
 
@@ -204,17 +206,19 @@ def snapshot_fetcher(config: Config) -> Fetcher:
 
 @dataclass
 class Gathered:
-    """What the gathering step read: documents visible now, the snapshot, passages indexed."""
+    """What the gathering step read: documents visible now, the snapshots, passages indexed."""
 
     documents: int = 0
     passages: int = 0
     snapshot: Document | None = None
+    snapshots: list[Document] = field(default_factory=list)
     notes: list[str] = field(default_factory=list)
 
 
 def gather_sources(world: World, series: SeriesConfig, fetcher: Fetcher) -> Gathered:
-    """Poll and index the live evidence, then read and index the series' price snapshot."""
+    """Poll and index the live evidence, then read and index the series' snapshots."""
     from pmfa.live.loop import _index, _new_documents
+    from pmfa.world.evidence.nws import FORECAST_PREFIX, forecast_document
     from pmfa.world.evidence.spot import snapshot_document
 
     out = Gathered()
@@ -224,28 +228,52 @@ def gather_sources(world: World, series: SeriesConfig, fetcher: Fetcher) -> Gath
     except PmfaError as exc:
         out.notes.append(f"evidence not read: {exc}")
         documents = []
+    snapshots: list[tuple[str, str, Callable[[], Document]]] = []
     if series.spot_product:
-        # Earlier runs' price snapshots leave the index; the store keeps them.
-        prefix = f"spot:{series.spot_product}:"
+        snapshots.append(
+            (
+                f"spot:{series.spot_product}:",
+                f"price snapshot of {series.spot_product}",
+                lambda: snapshot_document(
+                    fetcher,
+                    series.spot_product,
+                    base_url=world.config.sources.coinbase_url,
+                    clock=world.clock,
+                ),
+            )
+        )
+    if series.forecast_point:
+        snapshots.append(
+            (
+                f"{FORECAST_PREFIX}{series.forecast_point}:",
+                f"weather forecast for {series.forecast_point}",
+                lambda: forecast_document(
+                    fetcher,
+                    series.forecast_point,
+                    station=series.observation_station,
+                    base_url=world.config.sources.nws_url,
+                    clock=world.clock,
+                ),
+            )
+        )
+    for prefix, label, read in snapshots:
+        # Earlier runs' snapshots leave the index; the store keeps them.
         older = [d.doc_id for d in documents if d.doc_id.startswith(prefix)]
         documents = [d for d in documents if d.doc_id not in older]
         remove = getattr(world.knowledge, "remove_documents", None)
         if older and callable(remove):
             remove(older)
         try:
-            out.snapshot = snapshot_document(
-                fetcher,
-                series.spot_product,
-                base_url=world.config.sources.coinbase_url,
-                clock=world.clock,
-            )
+            snapshot = read()
         except PmfaError as exc:
-            out.notes.append(f"price snapshot of {series.spot_product} not read: {exc}")
-        else:
-            add = getattr(world.evidence, "add", None)
-            if callable(add):
-                add([out.snapshot])
-            documents.append(out.snapshot)
+            out.notes.append(f"{label} not read: {exc}")
+            continue
+        out.snapshot = out.snapshot or snapshot
+        out.snapshots.append(snapshot)
+        add = getattr(world.evidence, "add", None)
+        if callable(add):
+            add([snapshot])
+        documents.append(snapshot)
     out.documents = len(documents)
     out.passages = _index(world.knowledge, "index_documents", documents)
     return out
@@ -595,7 +623,10 @@ def run_ask(
             say(
                 f"Sources gathered as of {world.clock.now():%H:%M:%S} UTC: {gathered.documents} "
                 f"document(s) visible, {gathered.passages} passage(s) indexed"
-                + (", price snapshot read." if gathered.snapshot else ".")
+                + "".join(
+                    f", {SNAPSHOT_NAMES.get(d.kind, d.kind)} read" for d in gathered.snapshots
+                )
+                + "."
             )
             for note in gathered.notes:
                 say(f"note: {note}")
