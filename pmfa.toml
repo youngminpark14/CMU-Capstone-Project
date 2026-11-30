@@ -17,6 +17,9 @@ primary_sources = ["federalreserve.gov"]
 recency_half_life_days = 30.0
 shrinkage = 0.5
 spot_product = ""
+forecast_point = ""
+observation_station = ""
+pages = []
 feeds = []
 
 [[follow.series]]
@@ -31,6 +34,9 @@ primary_sources = ["bls.gov"]
 recency_half_life_days = 30.0
 shrinkage = 0.5
 spot_product = ""
+forecast_point = ""
+observation_station = ""
+pages = []
 feeds = []
 
 [[follow.series]]
@@ -45,6 +51,9 @@ primary_sources = ["federalreserve.gov"]
 recency_half_life_days = 30.0
 shrinkage = 0.5
 spot_product = ""
+forecast_point = ""
+observation_station = ""
+pages = []
 feeds = []
 
 [[follow.series]]
@@ -59,6 +68,9 @@ primary_sources = ["bls.gov"]
 recency_half_life_days = 30.0
 shrinkage = 0.5
 spot_product = ""
+forecast_point = ""
+observation_station = ""
+pages = []
 feeds = []
 
 [[follow.series]]
@@ -73,7 +85,27 @@ primary_sources = ["coinbase.com"]
 recency_half_life_days = 0.25
 shrinkage = 0.5
 spot_product = "BTC-USD"
+forecast_point = ""
+observation_station = ""
+pages = []
 feeds = ["https://cointelegraph.com/rss", "https://decrypt.co/feed", "https://bitcoinmagazine.com/feed"]
+
+[[follow.series]]
+ticker = "KXHIGHNY"
+category = "weather"
+enabled = false
+outcome_kind = "ladder"
+variable = "maximum temperature recorded at New York City (Central Park, CLINYC) for the day, in degrees Fahrenheit"
+unit = "degrees Fahrenheit"
+increment = 1.0
+primary_sources = ["weather.gov"]
+recency_half_life_days = 0.25
+shrinkage = 0.5
+spot_product = ""
+forecast_point = "40.7789,-73.9692"
+observation_station = "KNYC"
+pages = []
+feeds = []
 
 # The official evidence sources and how politely they are fetched.
 [sources]
@@ -84,6 +116,8 @@ min_seconds_between_requests = 2.0
 manual_dir = "data/manual"
 feeds = []
 coinbase_url = "https://api.exchange.coinbase.com"
+nws_url = "https://api.weather.gov"
+news_search_url = "https://www.bing.com/news/search?q={query}&format=rss"
 
 # Trigger settings: what counts as a price move; the daily re-check of holdings.
 [triggers]

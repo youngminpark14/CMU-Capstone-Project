@@ -63,6 +63,27 @@ run takes under a minute and costs about three cents. What it read and what it a
 saved under `runs/ask/`. Run it between :02 and :50 past the hour, because each market closes on
 the hour. A key that is not scoped to one workspace also needs `ANTHROPIC_WORKSPACE_ID`.
 
+**Any Kalshi market, one command.** Give `pmfa predict` a series, event or market ticker from
+Kalshi and it prints the agent's forecast and nothing else: no questions, no trade.
+
+```bash
+uv run pmfa predict KXAAAGASD            # US gas price tomorrow
+uv run pmfa predict KXHIGHLAX-26DEC01    # Los Angeles high on December 1
+uv run pmfa predict KXNEXTNATOSECGEN     # any other topic
+```
+
+A series ticker takes its next event that is still trading; an event ticker, its market nearest
+even odds. `pmfa ask` takes the same tickers and asks you to approve, reject or resize the
+proposal.
+
+A series that is not in `pmfa.toml` is set up for that run from Kalshi's own description of it:
+numbered ranges become a ladder and anything else a list of outcomes; the pages Kalshi settles it
+from are read each run as its primary sources; and news searches for the event and the series
+become its feeds (`sources.news_search_url`). A weather market whose rules name a Weather Service
+station also reads that station's forecast and observations. Nothing is written to the
+configuration. A site that refuses automated requests is skipped, and an event closing more than
+an hour away runs the full scenario tree.
+
 ## Other commands
 
 | Command | What it does |

@@ -22,7 +22,8 @@ from pmfa.records.market import Event, Market, MarketStatus, Side
 if TYPE_CHECKING:
     from pmfa.config import Config, SeriesConfig
     from pmfa.episode import EpisodeController
-    from pmfa.ports import StateStore, World
+    from pmfa.live.discover import Asked
+    from pmfa.ports import Exchange, StateStore, World
     from pmfa.world.evidence.http import Fetcher
 
 ASKED = "asked by the operator"
@@ -30,6 +31,12 @@ ASKED = "asked by the operator"
 ASK_DIR = "ask"
 """The folder under ``paths.runs_dir`` that holds one folder per asked run."""
 REJECT_NOTE = "rejected in pmfa ask"
+SNAPSHOT_NAMES = {
+    "spot_price": "price snapshot",
+    "weather_forecast": "weather forecast",
+    "settlement_page": "settlement page",
+}
+"""How the run report names each kind of snapshot document."""
 MOVED = (Exit.STALE_PRICE, Exit.EXPIRED, Exit.GATE_REJECTED)
 """Exits of an approved proposal whose order was not placed because the market had moved on."""
 
@@ -60,6 +67,76 @@ def asked_config(config: Config, series_ticker: str) -> Config:
         for s in config.follow.series
     ]
     return config.model_copy(update={"follow": config.follow.model_copy(update={"series": series})})
+
+
+def discovery_exchange(config: Config) -> Exchange:
+    """The read-only Kalshi client a ticker is looked up through."""
+    from pmfa.world.clocks import SystemClock
+    from pmfa.world.kalshi.production import production_exchange
+
+    return production_exchange(config, SystemClock())
+
+
+def prepare_asked(config: Config, ticker: str, say: Say) -> tuple[Config, Asked]:
+    """``config`` following the asked ticker's series, and what the ticker names.
+
+    A configured series ticker reads nothing; any other ticker is looked up on Kalshi, and a
+    series not configured is described from the exchange's own data, in memory only.
+    """
+    from pmfa.live.discover import (
+        Asked,
+        DiscoverError,
+        discovered_series,
+        resolve_ticker,
+        with_series,
+    )
+
+    ticker = ticker.strip().upper()
+    if "-" not in ticker and config.follow.for_ticker(ticker) is not None:
+        return asked_config(config, ticker), Asked(ticker)
+    exchange = discovery_exchange(config)
+    try:
+        try:
+            asked = resolve_ticker(exchange, ticker)
+        except DiscoverError as exc:
+            raise AskError(str(exc)) from None
+        if config.follow.for_ticker(asked.series) is None:
+            series = exchange.get_series(asked.series)
+            if asked.event:
+                event = exchange.get_event(asked.event)
+            else:
+                open_events = [e for e in exchange.list_events(asked.series) if e.markets]
+                if not open_events:
+                    raise AskError(f"{asked.series} has no open event to learn its markets from.")
+                event = min(open_events, key=_closing)
+            found = discovered_series(series, event, news_template=config.sources.news_search_url)
+            config = with_series(config, found)
+            say(
+                f"{series.ticker} ({series.title}) is not configured: following it for this run "
+                f"as a {found.outcome_kind} in category {found.category}, with "
+                + (
+                    f"the Weather Service forecast for station {found.observation_station} and "
+                    if found.observation_station
+                    else ""
+                )
+                + f"{len(found.pages)} settlement page(s) and {len(found.feeds)} news search "
+                "feed(s)."
+            )
+            asked = Asked(asked.series, asked.event, asked.market, series.frequency)
+    finally:
+        client = getattr(exchange, "client", None)
+        close = getattr(client, "close", None)
+        if callable(close):
+            close()
+    return asked_config(config, asked.series), asked
+
+
+def series_frequency(world: World, series_ticker: str) -> str:
+    """How often the exchange opens an event of the series, or ``""`` when it cannot say."""
+    try:
+        return world.exchange.get_series(series_ticker).frequency
+    except (ExchangeError, NotFound, KeyError):
+        return ""
 
 
 def check_halt(store: StateStore) -> None:
@@ -107,14 +184,28 @@ def minutes_until(moment: datetime, now: datetime) -> int:
 
 
 def choose_event(
-    events: list[Event], now: datetime, *, min_minutes: int, window_minutes: int
+    events: list[Event],
+    now: datetime,
+    *,
+    min_minutes: int,
+    window_minutes: int,
+    later_ok: bool = False,
 ) -> Event:
-    """The open event closing soonest, ``min_minutes`` to ``window_minutes`` from ``now``."""
+    """The open event closing soonest, ``min_minutes`` to ``window_minutes`` from ``now``.
+
+    With ``later_ok``, the soonest open event closing at least ``min_minutes`` away that has a
+    market quoted on both sides.
+    """
     low, high = timedelta(minutes=min_minutes), timedelta(minutes=window_minutes)
     fits = [e for e in events if e.markets and low <= e.close_time - now <= high]
+    if later_ok:
+        fits = [e for e in fits if any(map(quoted_mid, e.markets))]
     if fits:
         return min(fits, key=lambda e: (e.close_time, e.event_ticker))
     later = sorted((e for e in events if e.markets and e.close_time > now), key=_closing)
+    beyond = [e for e in later if e.close_time - now >= low]
+    if later_ok and (quoted := [e for e in beyond if any(map(quoted_mid, e.markets))]):
+        return quoted[0]
     hint = " Or pass --market TICKER to name a market explicitly."
     unlisted = (
         " A series that opens an event every hour lists the next one shortly after the hour: "
@@ -124,6 +215,13 @@ def choose_event(
         raise AskError("the series has no open event right now." + unlisted + hint)
     first = later[0]
     left = minutes_until(first.close_time, now)
+    if later_ok:
+        raise AskError(
+            f"no open event has a market quoted on both sides right now: the soonest, "
+            f"{first.event_ticker}, closes at {first.close_time:%Y-%m-%d %H:%M} UTC, in {left} "
+            "minute(s), and its prices are already settled in all but name. Kalshi lists the "
+            "next event later; try again once it does, or pass another series or event."
+        )
     if first.close_time - now < low:
         after = next((e for e in later if e.close_time - now > high), None)
         raise AskError(
@@ -204,17 +302,20 @@ def snapshot_fetcher(config: Config) -> Fetcher:
 
 @dataclass
 class Gathered:
-    """What the gathering step read: documents visible now, the snapshot, passages indexed."""
+    """What the gathering step read: documents visible now, the snapshots, passages indexed."""
 
     documents: int = 0
     passages: int = 0
     snapshot: Document | None = None
+    snapshots: list[Document] = field(default_factory=list)
     notes: list[str] = field(default_factory=list)
 
 
 def gather_sources(world: World, series: SeriesConfig, fetcher: Fetcher) -> Gathered:
-    """Poll and index the live evidence, then read and index the series' price snapshot."""
+    """Poll and index the live evidence, then read and index the series' snapshots."""
     from pmfa.live.loop import _index, _new_documents
+    from pmfa.world.evidence.nws import FORECAST_PREFIX, forecast_document
+    from pmfa.world.evidence.settlement import page_document, page_prefix
     from pmfa.world.evidence.spot import snapshot_document
 
     out = Gathered()
@@ -224,28 +325,61 @@ def gather_sources(world: World, series: SeriesConfig, fetcher: Fetcher) -> Gath
     except PmfaError as exc:
         out.notes.append(f"evidence not read: {exc}")
         documents = []
+    snapshots: list[tuple[str, str, Callable[[], Document]]] = []
     if series.spot_product:
-        # Earlier runs' price snapshots leave the index; the store keeps them.
-        prefix = f"spot:{series.spot_product}:"
+        snapshots.append(
+            (
+                f"spot:{series.spot_product}:",
+                f"price snapshot of {series.spot_product}",
+                lambda: snapshot_document(
+                    fetcher,
+                    series.spot_product,
+                    base_url=world.config.sources.coinbase_url,
+                    clock=world.clock,
+                ),
+            )
+        )
+    if series.forecast_point or series.observation_station:
+        where = series.forecast_point or series.observation_station
+        snapshots.append(
+            (
+                f"{FORECAST_PREFIX}{where}:",
+                f"weather forecast for {where}",
+                lambda: forecast_document(
+                    fetcher,
+                    series.forecast_point,
+                    station=series.observation_station,
+                    base_url=world.config.sources.nws_url,
+                    clock=world.clock,
+                ),
+            )
+        )
+    for url in series.pages:
+        snapshots.append(
+            (
+                page_prefix(url),
+                f"settlement page {url}",
+                lambda url=url: page_document(fetcher, url, clock=world.clock),
+            )
+        )
+    for prefix, label, read in snapshots:
+        # Earlier runs' snapshots leave the index; the store keeps them.
         older = [d.doc_id for d in documents if d.doc_id.startswith(prefix)]
         documents = [d for d in documents if d.doc_id not in older]
         remove = getattr(world.knowledge, "remove_documents", None)
         if older and callable(remove):
             remove(older)
         try:
-            out.snapshot = snapshot_document(
-                fetcher,
-                series.spot_product,
-                base_url=world.config.sources.coinbase_url,
-                clock=world.clock,
-            )
+            snapshot = read()
         except PmfaError as exc:
-            out.notes.append(f"price snapshot of {series.spot_product} not read: {exc}")
-        else:
-            add = getattr(world.evidence, "add", None)
-            if callable(add):
-                add([out.snapshot])
-            documents.append(out.snapshot)
+            out.notes.append(f"{label} not read: {exc}")
+            continue
+        out.snapshot = out.snapshot or snapshot
+        out.snapshots.append(snapshot)
+        add = getattr(world.evidence, "add", None)
+        if callable(add):
+            add([snapshot])
+        documents.append(snapshot)
     out.documents = len(documents)
     out.passages = _index(world.knowledge, "index_documents", documents)
     return out
@@ -531,8 +665,13 @@ def run_ask(
     from pmfa.live.text import card_lines, decision_lines
     from pmfa.world.focus import focus_world
 
-    config = asked_config(config, series_ticker)
-    series = config.follow.for_ticker(series_ticker)
+    try:
+        config, asked = prepare_asked(config, series_ticker, say)
+    except (AskError, ExchangeError, NotFound, ConfigError) as exc:
+        say(f"not run: {exc}")
+        return AskResult(exit_code=2)
+    market_ticker = market_ticker or asked.market
+    series = config.follow.for_ticker(asked.series)
     assert series is not None
     window = config.forecast.fast_path_within_minutes
     with live_session.open_session(RunMode.SHADOW, config, review=True) as s:
@@ -544,21 +683,28 @@ def run_ask(
             now = s.world.clock.now()
             if market_ticker:
                 event, market = market_and_event(s.world, market_ticker, series.ticker, now)
-                if event.close_time - now > timedelta(minutes=window):
-                    say(
-                        f"warning: {event.event_ticker} closes in "
-                        f"{minutes_until(event.close_time, now)} minutes, beyond the "
-                        f"{window}-minute fast path: the full scenario tree runs and may reach "
-                        f"the {config.budget.max_seconds_per_episode:g}-second cap."
-                    )
+            elif asked.event:
+                event = s.world.exchange.get_event(asked.event)
+                if event.series_ticker != series.ticker or event.close_time <= now:
+                    raise AskError(f"event {asked.event} is not open.")
+                market = choose_market(event)
             else:
+                frequency = asked.frequency or series_frequency(s.world, series.ticker)
                 event = choose_event(
                     s.world.exchange.list_events(series.ticker),
                     now,
                     min_minutes=min_minutes,
                     window_minutes=window,
+                    later_ok=frequency not in ("", "hourly"),
                 )
                 market = choose_market(event)
+            if event.close_time - now > timedelta(minutes=window):
+                say(
+                    f"warning: {event.event_ticker} closes in "
+                    f"{minutes_until(event.close_time, now)} minutes, beyond the "
+                    f"{window}-minute fast path: the full scenario tree runs and may reach "
+                    f"the {config.budget.max_seconds_per_episode:g}-second cap."
+                )
         except (AskError, ExchangeError, NotFound) as exc:
             say(f"not run: {exc}")
             return AskResult(exit_code=1)
@@ -595,7 +741,13 @@ def run_ask(
             say(
                 f"Sources gathered as of {world.clock.now():%H:%M:%S} UTC: {gathered.documents} "
                 f"document(s) visible, {gathered.passages} passage(s) indexed"
-                + (", price snapshot read." if gathered.snapshot else ".")
+                + "".join(
+                    f", {name} read"
+                    for name in dict.fromkeys(
+                        SNAPSHOT_NAMES.get(d.kind, d.kind) for d in gathered.snapshots
+                    )
+                )
+                + "."
             )
             for note in gathered.notes:
                 say(f"note: {note}")
